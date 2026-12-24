@@ -1,26 +1,22 @@
 import PhotoAppCore
 import SwiftUI
 
-/// アシスト線と、主役を置く点を描く。
+/// いつも出すグリッド線と、料理を合わせる形の点線を描く。
 struct GuideDrawing: View {
   var color = Theme.line
   var lineWidth: CGFloat = 3
-  var dotRadius: CGFloat = 11
-  let geometry: (CGSize) -> GuideGeometry
+  let outline: (CGSize) -> CGPath
 
   var body: some View {
     Canvas { context, size in
-      let geometry = geometry(size)
-      context.addFilter(.shadow(color: .black.opacity(0.25), radius: 3))
+      context.addFilter(.shadow(color: .black.opacity(0.35), radius: 2))
       context.stroke(
-        Path(geometry.lines), with: .color(color),
-        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-      for dot in geometry.dots {
-        let box = CGRect(origin: dot, size: .zero).insetBy(dx: -dotRadius, dy: -dotRadius)
-        context.fill(Path(ellipseIn: box), with: .color(Theme.accent))
-        // 卵やチーズなど黄色い料理の上でも見分けられるように、白いふちをつける。
-        context.stroke(Path(ellipseIn: box), with: .color(.white), lineWidth: dotRadius / 4)
-      }
+        Path(Guide.grid(in: size)), with: .color(Theme.line.opacity(0.8)), lineWidth: 1)
+      context.stroke(
+        Path(outline(size)), with: .color(color),
+        style: StrokeStyle(
+          lineWidth: lineWidth, lineCap: .round, lineJoin: .round,
+          dash: [lineWidth * 3, lineWidth * 3]))
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
@@ -33,7 +29,7 @@ struct GuideOverlay: View {
   var lineWidth: CGFloat = 3
 
   var body: some View {
-    GuideDrawing(lineWidth: lineWidth) { guide.geometry(in: $0) }
+    GuideDrawing(lineWidth: lineWidth) { guide.outline(in: $0) }
   }
 }
 
@@ -46,17 +42,16 @@ struct ArticleSketch: View {
       // 80 × 60 の座標で描き、実際の大きさに合わせる。
       context.scaleBy(x: size.width / 80, y: size.height / 60)
       var lines = Path()
-      var dots: [CGPoint] = []
 
       switch id {
       case .ramen, .cCurve:
         lines.addArc(
           center: CGPoint(x: 38, y: 30), radius: 28, startAngle: .degrees(-50),
           endAngle: .degrees(50), clockwise: true)
-        dots = [CGPoint(x: 52, y: 30)]
       case .triangle:
-        dots = [CGPoint(x: 38, y: 8), CGPoint(x: 14, y: 50), CGPoint(x: 62, y: 50)]
-        lines.addLines(dots)
+        lines.addLines([
+          CGPoint(x: 38, y: 8), CGPoint(x: 14, y: 50), CGPoint(x: 62, y: 50),
+        ])
         lines.closeSubpath()
       case .windowLight:
         for offset in [0.0, 9, 18] {
@@ -66,7 +61,6 @@ struct ArticleSketch: View {
         lines.addArc(
           center: CGPoint(x: 46, y: 34), radius: 21, startAngle: .degrees(0),
           endAngle: .degrees(170), clockwise: false)
-        dots = [CGPoint(x: 46, y: 38)]
       case .angles:
         lines.addRoundedRect(
           in: CGRect(x: 6, y: 4, width: 26, height: 24), cornerSize: CGSize(width: 3, height: 3))
@@ -77,16 +71,11 @@ struct ArticleSketch: View {
           CGPoint(x: 40, y: 52),
         ])
         lines.closeSubpath()
-        dots = [CGPoint(x: 19, y: 16), CGPoint(x: 58, y: 43)]
       }
 
       context.stroke(
         lines, with: .color(Theme.sketch),
         style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
-      for dot in dots {
-        let box = CGRect(x: dot.x, y: dot.y, width: 0, height: 0).insetBy(dx: -4, dy: -4)
-        context.fill(Path(ellipseIn: box), with: .color(Theme.accent))
-      }
     }
     .accessibilityHidden(true)
   }

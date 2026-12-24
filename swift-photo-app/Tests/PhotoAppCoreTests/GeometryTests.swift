@@ -9,13 +9,11 @@ struct GeometryTests {
   /// iPhone 16 Pro での写真の枠（ポイント）。
   private let frame = CGSize(width: 402, height: 536)
 
-  @Test("アシスト線と点は写真の枠に収まる", arguments: CompositionPreset.food)
-  func guideFitsFrame(preset: CompositionPreset) {
-    let geometry = preset.guide.geometry(in: frame)
-    let bounds = CGRect(origin: .zero, size: frame)
-    #expect(bounds.contains(geometry.lines.boundingBoxOfPath.insetBy(dx: 0.01, dy: 0.01)))
-    #expect(!geometry.dots.isEmpty)
-    #expect(geometry.dots.allSatisfy(bounds.contains))
+  @Test("点線の形は写真の枠に収まる", arguments: CompositionPreset.food)
+  func outlineFitsFrame(preset: CompositionPreset) {
+    let box = preset.guide.outline(in: frame).boundingBoxOfPath
+    #expect(!box.isEmpty)
+    #expect(CGRect(origin: .zero, size: frame).contains(box.insetBy(dx: 0.01, dy: 0.01)))
   }
 
   @Test("上へ動かすと明るく、下へ動かすと暗くなり、0付近では0に戻る")
@@ -44,7 +42,7 @@ struct GeometryTests {
 
   @Test("C構図の線は右側が開いている")
   func cCurveOpensRight() {
-    let box = Guide.cCurve.geometry(in: frame).lines.boundingBoxOfPath
+    let box = Guide.cCurve.outline(in: frame).boundingBoxOfPath
     #expect(box.minX < frame.width * 0.05)
     #expect(box.maxX < frame.width * 0.9)
   }

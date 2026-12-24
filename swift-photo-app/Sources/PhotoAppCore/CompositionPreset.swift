@@ -25,16 +25,16 @@ extension CompositionPreset {
 
   public static let cCurve = CompositionPreset(
     id: .cCurve, name: "丸いお皿", technique: "C構図", guide: .cCurve, zoom: 2,
-    hint: "お皿のふちを白い線に合わせる")
+    hint: "お皿のふちを点線に合わせる")
   public static let triangle = CompositionPreset(
     id: .triangle, name: "高さ・品数", technique: "三角構図", guide: .triangle, zoom: 2,
-    hint: "高いものを上の点、ほかを下の点に")
+    hint: "いちばん高いものを三角のてっぺんに")
   public static let centered = CompositionPreset(
     id: .centered, name: "真上から", technique: "日の丸構図", guide: .centered, zoom: 2,
-    hint: "真上から、お皿を円の中に入れる")
+    hint: "真上から、お皿を点線の円に入れる")
   public static let thirds = CompositionPreset(
     id: .thirds, name: "テーブル全体", technique: "三分割構図", guide: .thirds, zoom: 1,
-    hint: "主役の料理を黄色い点に置く")
+    hint: "主役の料理を点線の円に入れる")
 
   public static func food(_ id: ID) -> CompositionPreset {
     food.first { $0.id == id } ?? cCurve

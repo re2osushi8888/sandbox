@@ -4,10 +4,9 @@ import CoreGraphics
 public struct Example: Identifiable, Equatable, Sendable {
   /// 写真の中で構図がどこにあるか。座標は写真の幅と高さを1とした比で、半径だけは幅に対する比。
   public enum Mark: Equatable, Sendable {
-    case thirds(subject: CGPoint)
-    case curve(center: CGPoint, radius: CGFloat, opensLeft: Bool, subject: CGPoint)
-    case triangle(CGPoint, CGPoint, CGPoint)
     case circle(center: CGPoint, radius: CGFloat)
+    case curve(center: CGPoint, radius: CGFloat, opensLeft: Bool)
+    case triangle(CGPoint, CGPoint, CGPoint)
   }
 
   public let id: String
@@ -16,38 +15,28 @@ public struct Example: Identifiable, Equatable, Sendable {
 }
 
 extension Example.Mark {
-  public func geometry(in size: CGSize) -> GuideGeometry {
+  /// 料理が沿っている形。撮影画面と同じく点線で描く。
+  public func outline(in size: CGSize) -> CGPath {
     func scaled(_ point: CGPoint) -> CGPoint {
       CGPoint(x: point.x * size.width, y: point.y * size.height)
     }
     let path = CGMutablePath()
 
     switch self {
-    case .thirds(let subject):
-      return GuideGeometry(
-        lines: Guide.thirds.geometry(in: size).lines, dots: [scaled(subject)])
+    case .circle(let center, let radius):
+      path.addCircle(center: scaled(center), radius: radius * size.width)
 
-    case .curve(let center, let radius, let opensLeft, let subject):
+    case .curve(let center, let radius, let opensLeft):
       let middle = opensLeft ? 0 : CGFloat.pi
       path.addArc(
         center: scaled(center), radius: radius * size.width,
         startAngle: middle - 1.9, endAngle: middle + 1.9, clockwise: false)
-      return GuideGeometry(lines: path, dots: [scaled(subject)])
 
     case .triangle(let top, let left, let right):
-      let corners = [top, left, right].map(scaled)
-      path.addLines(between: corners)
+      path.addLines(between: [top, left, right].map(scaled))
       path.closeSubpath()
-      return GuideGeometry(lines: path, dots: corners)
-
-    case .circle(let center, let radius):
-      let center = scaled(center)
-      let radius = radius * size.width
-      path.addEllipse(
-        in: CGRect(
-          x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-      return GuideGeometry(lines: path, dots: [center])
     }
+    return path
   }
 }
 
@@ -58,39 +47,35 @@ extension CompositionPreset {
       [
         Example(
           id: "thirds-window", caption: "窓の光を広く入れて、器は右下に",
-          mark: .thirds(subject: CGPoint(x: 0.667, y: 0.667))),
+          mark: .circle(center: CGPoint(x: 0.665, y: 0.68), radius: 0.24)),
         Example(
           id: "thirds-breakfast", caption: "手前のお皿を左下に。奥は余白でゆったり",
-          mark: .thirds(subject: CGPoint(x: 0.333, y: 0.667))),
+          mark: .circle(center: CGPoint(x: 0.32, y: 0.655), radius: 0.32)),
         Example(
           id: "thirds-coffee", caption: "カップを右下、花を左に置いてバランスよく",
-          mark: .thirds(subject: CGPoint(x: 0.667, y: 0.667))),
+          mark: .circle(center: CGPoint(x: 0.68, y: 0.76), radius: 0.3)),
         Example(
           id: "thirds-cake", caption: "主役のケーキを右下に、飲みものは奥でぼかす",
-          mark: .thirds(subject: CGPoint(x: 0.667, y: 0.667))),
+          mark: .circle(center: CGPoint(x: 0.66, y: 0.58), radius: 0.34)),
       ]
     case .cCurve:
       [
         Example(
           id: "curve-salad", caption: "お皿の右側を思いきって切る",
           mark: .curve(
-            center: CGPoint(x: 0.757, y: 0.49), radius: 0.647, opensLeft: false,
-            subject: CGPoint(x: 0.62, y: 0.45))),
+            center: CGPoint(x: 0.757, y: 0.49), radius: 0.647, opensLeft: false)),
         Example(
           id: "curve-soup", caption: "小さな器は、ふちの丸みを大きく見せる",
           mark: .curve(
-            center: CGPoint(x: 0.665, y: 0.5), radius: 0.535, opensLeft: false,
-            subject: CGPoint(x: 0.66, y: 0.56))),
+            center: CGPoint(x: 0.665, y: 0.5), radius: 0.535, opensLeft: false)),
         Example(
           id: "curve-farfalle", caption: "近づいて、左に余白を残す",
           mark: .curve(
-            center: CGPoint(x: 0.995, y: 0.45), radius: 0.87, opensLeft: false,
-            subject: CGPoint(x: 0.7, y: 0.5))),
+            center: CGPoint(x: 0.995, y: 0.45), radius: 0.87, opensLeft: false)),
         Example(
           id: "curve-tagliatelle", caption: "向きを逆にした「C」もきれい",
           mark: .curve(
-            center: CGPoint(x: -0.08, y: 0.41), radius: 0.93, opensLeft: true,
-            subject: CGPoint(x: 0.3, y: 0.5))),
+            center: CGPoint(x: -0.08, y: 0.41), radius: 0.93, opensLeft: true)),
       ]
     case .triangle:
       [

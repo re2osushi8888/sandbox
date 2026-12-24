@@ -68,8 +68,8 @@ struct ExamplesSheet: View {
         .aspectRatio(3 / 4, contentMode: .fit)
         .overlay {
           // 白いお皿が多いので、撮影画面と違って線にも目立つ色を使う。
-          GuideDrawing(color: Theme.accent, lineWidth: 2.5, dotRadius: 8) {
-            example.mark.geometry(in: $0)
+          GuideDrawing(color: Theme.accent, lineWidth: 2.5) {
+            example.mark.outline(in: $0)
           }
           .opacity(showsGuide ? 1 : 0)
           .animation(.easeOut(duration: 0.2), value: showsGuide)

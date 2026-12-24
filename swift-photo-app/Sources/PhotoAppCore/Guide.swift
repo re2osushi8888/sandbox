@@ -5,12 +5,6 @@ public enum Guide: Equatable, Sendable {
   case thirds, cCurve, triangle, centered
 }
 
-/// 描画に必要な線と、主役を置く点。
-public struct GuideGeometry {
-  public let lines: CGPath
-  public let dots: [CGPoint]
-}
-
 extension Guide {
   /// 主役が来るはずの位置（写真の幅と高さを1とした比）。何もしなくてもここにピントを合わせる。
   public var subject: CGPoint {
@@ -23,25 +17,28 @@ extension Guide {
     }
   }
 
-  /// 写真の枠の大きさからアシスト線を計算する。撮影画面と確認画面で同じ結果を使う。
-  public func geometry(in size: CGSize) -> GuideGeometry {
+  /// 構図によらず、いつも表示する三分割のグリッド線。
+  public static func grid(in size: CGSize) -> CGPath {
+    let path = CGMutablePath()
+    for ratio in [1.0 / 3, 2.0 / 3] {
+      path.move(to: CGPoint(x: ratio * size.width, y: 0))
+      path.addLine(to: CGPoint(x: ratio * size.width, y: size.height))
+      path.move(to: CGPoint(x: 0, y: ratio * size.height))
+      path.addLine(to: CGPoint(x: size.width, y: ratio * size.height))
+    }
+    return path
+  }
+
+  /// 料理を合わせる形。写真の枠の大きさから計算し、点線で描く。
+  public func outline(in size: CGSize) -> CGPath {
     let path = CGMutablePath()
     func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
       CGPoint(x: x * size.width, y: y * size.height)
     }
-    func line(_ from: CGPoint, _ to: CGPoint) {
-      path.move(to: from)
-      path.addLine(to: to)
-    }
-    let subject = point(subject.x, subject.y)
 
     switch self {
     case .thirds:
-      for ratio in [1.0 / 3, 2.0 / 3] {
-        line(point(ratio, 0), point(ratio, 1))
-        line(point(0, ratio), point(1, ratio))
-      }
-      return GuideGeometry(lines: path, dots: [subject])
+      path.addCircle(center: point(subject.x, subject.y), radius: 0.24 * size.width)
 
     case .cCurve:
       // 右側が開いた楕円の弧。上の端から左を通って下の端まで描く。
@@ -57,20 +54,22 @@ extension Guide {
           x: center.x + radiusX * cos(angle), y: center.y + radiusY * sin(angle))
         if step == 0 { path.move(to: next) } else { path.addLine(to: next) }
       }
-      return GuideGeometry(lines: path, dots: [subject])
 
     case .triangle:
-      let corners = [point(0.5, 0.15), point(0.13, 0.8), point(0.87, 0.8)]
-      path.addLines(between: corners)
+      path.addLines(between: [point(0.5, 0.15), point(0.13, 0.8), point(0.87, 0.8)])
       path.closeSubpath()
-      return GuideGeometry(lines: path, dots: corners)
 
     case .centered:
-      let radius = 0.4 * size.width
-      path.addEllipse(
-        in: CGRect(
-          x: subject.x - radius, y: subject.y - radius, width: radius * 2, height: radius * 2))
-      return GuideGeometry(lines: path, dots: [subject])
+      path.addCircle(center: point(subject.x, subject.y), radius: 0.4 * size.width)
     }
+    return path
+  }
+}
+
+extension CGMutablePath {
+  func addCircle(center: CGPoint, radius: CGFloat) {
+    addEllipse(
+      in: CGRect(x: center.x, y: center.y, width: 0, height: 0)
+        .insetBy(dx: -radius, dy: -radius))
   }
 }

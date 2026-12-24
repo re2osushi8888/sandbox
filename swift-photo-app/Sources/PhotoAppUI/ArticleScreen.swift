@@ -51,7 +51,7 @@ struct ArticleScreen: View {
         BundledPhotos.image(example.id)
           .resizable()
           .aspectRatio(3 / 4, contentMode: .fill)
-          .overlay { GuideDrawing(color: Theme.accent) { example.mark.geometry(in: $0) } }
+          .overlay { GuideDrawing(color: Theme.accent) { example.mark.outline(in: $0) } }
       }
     } else {
       FillImage(image: article.thumbnail)
