@@ -11,6 +11,8 @@ public protocol CameraClient: Sendable {
   func start() async throws(CameraError)
   /// `display` は標準カメラアプリの表記での倍率。
   func setZoom(display: Double)
+  /// 明るさの補正（EV）。0 で自動の明るさに戻る。
+  func setExposure(_ value: Double)
   func capture() async throws -> Data
   @MainActor func makePreview() -> AnyView
 }
@@ -21,6 +23,7 @@ public struct DemoCamera: CameraClient {
 
   public func start() async throws(CameraError) {}
   public func setZoom(display: Double) {}
+  public func setExposure(_ value: Double) {}
 
   public func capture() async throws -> Data {
     guard let photo = BundledPhotos.data("donburi") else {

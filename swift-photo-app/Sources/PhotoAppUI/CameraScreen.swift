@@ -4,6 +4,9 @@ import SwiftUI
 struct CameraScreen: View {
   let model: CameraModel
   @State private var showsTips = false
+  @State private var showsExamples = false
+  @State private var drag: ViewfinderDrag?
+  @GestureState private var isDragging = false
   @Namespace private var selection
   @Environment(\.openURL) private var openURL
 
@@ -16,6 +19,8 @@ struct CameraScreen: View {
     }
     .animation(.snappy(duration: 0.3), value: state.preset)
     .sensoryFeedback(.selection, trigger: state.preset)
+    .sensoryFeedback(.selection, trigger: state.exposure == 0)
+    .sheet(isPresented: $showsExamples) { ExamplesSheet(preset: state.preset) }
     .sheet(isPresented: $showsTips) {
       TipsSheet { presetID in
         showsTips = false
@@ -38,14 +43,44 @@ struct CameraScreen: View {
         GuideOverlay(guide: state.preset.guide)
           .id(state.preset.id)
           .transition(.opacity)
+        ExposureIndicator(
+          exposure: state.exposure, isAdjusting: isDragging && drag?.isVertical == true
+        ) { model.send(.exposureChanged($0)) }
+        .padding(.trailing, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        .offset(y: -150)
       }
     }
     .contentShape(Rectangle())
-    .gesture(
-      DragGesture(minimumDistance: 30).onEnded { drag in
-        guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
-        model.send(.slid(drag.translation.width < 0 ? .next : .previous))
-      })
+    .gesture(viewfinderDrag)
+  }
+
+  /// 横スライドで構図、縦スライドで明るさを変える。向きは動かし始めに決め、途中では変えない。
+  private var viewfinderDrag: some Gesture {
+    DragGesture(minimumDistance: 12)
+      .updating($isDragging) { _, isDragging, _ in isDragging = true }
+      .onChanged { value in
+        let current = track(value)
+        guard current.isVertical else { return }
+        model.send(
+          .exposureChanged(
+            Exposure.dragged(from: current.exposure, translation: value.translation.height)))
+      }
+      .onEnded { value in
+        guard !track(value).isVertical, abs(value.translation.width) >= 30 else { return }
+        model.send(.slid(value.translation.width < 0 ? .next : .previous))
+      }
+  }
+
+  /// 指を置いた位置が変わっていたら、新しいスライドとして記録し直す。
+  private func track(_ value: DragGesture.Value) -> ViewfinderDrag {
+    if let drag, drag.startTouch == value.startLocation { return drag }
+    let new = ViewfinderDrag(
+      startTouch: value.startLocation,
+      isVertical: abs(value.translation.height) > abs(value.translation.width),
+      exposure: state.exposure)
+    drag = new
+    return new
   }
 
   private var controls: some View {
@@ -100,8 +135,17 @@ struct CameraScreen: View {
   }
 
   private var hintRow: some View {
-    HStack {
-      Spacer(minLength: 0)
+    HStack(spacing: 10) {
+      Button {
+        showsExamples = true
+      } label: {
+        Text("作例")
+          .font(.system(size: 15, weight: .semibold))
+          .frame(width: 58, height: 42)
+          .glassCapsule()
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("\(state.preset.name)の作例")
       Text(state.notice ?? state.preset.hint)
         .font(.system(size: 15, weight: .medium))
         .lineLimit(1)
@@ -109,15 +153,16 @@ struct CameraScreen: View {
         .padding(.horizontal, 16)
         .frame(height: 42)
         .glassCapsule()
-      Spacer(minLength: 12)
+        .frame(maxWidth: .infinity)
+        .allowsHitTesting(false)
       Text(state.preset.zoomLabel)
         .font(.system(size: 17, weight: .bold))
         .contentTransition(.numericText())
-        .frame(width: 54, height: 42)
+        .frame(width: 58, height: 42)
         .glassCapsule()
+        .allowsHitTesting(false)
         .accessibilityLabel("ズーム \(state.preset.zoomLabel)")
     }
-    .allowsHitTesting(false)
   }
 
   private var presetPicker: some View {
@@ -208,4 +253,12 @@ struct CameraScreen: View {
     case .idle, .starting, .ready, .capturing: true
     }
   }
+}
+
+/// 進行中のスライド操作。
+private struct ViewfinderDrag {
+  let startTouch: CGPoint
+  let isVertical: Bool
+  /// 動かし始めたときの明るさ。
+  let exposure: Double
 }

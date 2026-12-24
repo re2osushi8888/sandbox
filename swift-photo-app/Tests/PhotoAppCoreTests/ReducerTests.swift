@@ -35,6 +35,22 @@ struct ReducerTests {
     #expect(result.effects == [.capture])
   }
 
+  @Test("明るさは範囲内に収まり、構図を変えても次の写真でも引き継ぐ")
+  func exposurePersists() {
+    let result = run(
+      [
+        .exposureChanged(9), .slid(.next), .shutterTapped, .captured(photo), .reviewClosed,
+      ], from: CameraState(phase: .ready))
+    #expect(result.state.exposure == 2)
+    #expect(result.effects == [.setExposure(2), .setZoom(2), .capture])
+  }
+
+  @Test("明るさが変わらないときや撮影中は、カメラを操作しない")
+  func exposureIgnored() {
+    #expect(run([.exposureChanged(0.05)], from: CameraState(phase: .ready)).effects.isEmpty)
+    #expect(run([.exposureChanged(1)], from: CameraState(phase: .capturing)).effects.isEmpty)
+  }
+
   @Test("権限がなければ撮影できない")
   func deniedCannotCapture() {
     let result = run([.appeared, .cameraDenied, .shutterTapped])

@@ -33,6 +33,8 @@ public final class CameraModel {
     switch effect {
     case .setZoom(let zoom):
       camera.setZoom(display: zoom)
+    case .setExposure(let value):
+      camera.setExposure(value)
     case .startCamera:
       Task { send(await startCamera()) }
     case .capture:

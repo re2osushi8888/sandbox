@@ -33,6 +33,30 @@ struct GeometryTests {
     }
   }
 
+  @Test("上へ動かすと明るく、下へ動かすと暗くなり、0付近では0に戻る")
+  func exposureDrag() {
+    #expect(Exposure.dragged(from: 0, translation: -120) == 1)
+    #expect(Exposure.dragged(from: 0.5, translation: 120) == -0.5)
+    #expect(Exposure.dragged(from: 1, translation: 110) == 0)
+    #expect(Exposure.dragged(from: 0, translation: 9999) == -2)
+  }
+
+  @Test("明るさの表記")
+  func exposureLabel() {
+    #expect([0.7, 0, -1.3].map(Exposure.label) == ["+0.7", "±0", "−1.3"])
+  }
+
+  @Test("作例は構図ごとに3〜5枚あり、写真が同梱されている", arguments: CompositionPreset.food)
+  func examples(preset: CompositionPreset) {
+    #expect((3...5).contains(preset.examples.count))
+    let folder = URL(filePath: #filePath).deletingLastPathComponent()
+      .appending(path: "../../Sources/PhotoAppUI/Resources/Examples")
+    for example in preset.examples {
+      #expect(
+        FileManager.default.fileExists(atPath: folder.appending(path: "\(example.id).jpg").path))
+    }
+  }
+
   @Test("C構図の線は右側が開いている")
   func cCurveOpensRight() {
     let box = Guide.cCurve.geometry(in: screen).lines.boundingBoxOfPath

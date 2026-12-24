@@ -1,34 +1,46 @@
 import PhotoAppCore
 import SwiftUI
 
-/// 写真の上に重ねるアシスト線。
+/// アシスト線と、主役を置く点を描く。
+struct GuideDrawing: View {
+  var color = Theme.line
+  var lineWidth: CGFloat = 3
+  var dotRadius: CGFloat = 11
+  let geometry: (CGSize) -> GuideGeometry
+
+  var body: some View {
+    Canvas { context, size in
+      let geometry = geometry(size)
+      context.addFilter(.shadow(color: .black.opacity(0.25), radius: 3))
+      context.stroke(
+        Path(geometry.lines), with: .color(color),
+        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+      for dot in geometry.dots {
+        let box = CGRect(origin: dot, size: .zero).insetBy(dx: -dotRadius, dy: -dotRadius)
+        context.fill(Path(ellipseIn: box), with: .color(Theme.accent))
+      }
+    }
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+}
+
+/// 撮影画面と確認画面で、写真の上に重ねるアシスト線。
 struct GuideOverlay: View {
   let guide: Guide
   var lineWidth: CGFloat = 3
 
   var body: some View {
-    Canvas { context, size in
-      let geometry = guide.geometry(in: size)
-      context.addFilter(.shadow(color: .black.opacity(0.25), radius: 3))
-      context.stroke(
-        Path(geometry.lines), with: .color(Theme.line),
-        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-      for dot in geometry.dots {
-        let box = CGRect(x: dot.x, y: dot.y, width: 0, height: 0).insetBy(dx: -11, dy: -11)
-        context.fill(Path(ellipseIn: box), with: .color(Theme.accent))
+    GuideDrawing(lineWidth: lineWidth) { guide.geometry(in: $0) }
+      // 下の操作ボタンと重ならないように、線を途中で消す。
+      .mask {
+        LinearGradient(
+          stops: [
+            .init(color: .black, location: Guide.fadeStart),
+            .init(color: .clear, location: Guide.fadeEnd),
+          ],
+          startPoint: .top, endPoint: .bottom)
       }
-    }
-    // 下の操作ボタンと重ならないように、線を途中で消す。
-    .mask {
-      LinearGradient(
-        stops: [
-          .init(color: .black, location: Guide.fadeStart),
-          .init(color: .clear, location: Guide.fadeEnd),
-        ],
-        startPoint: .top, endPoint: .bottom)
-    }
-    .allowsHitTesting(false)
-    .accessibilityHidden(true)
   }
 }
 

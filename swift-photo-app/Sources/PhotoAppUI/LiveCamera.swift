@@ -46,6 +46,18 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
     #endif
   }
 
+  public func setExposure(_ value: Double) {
+    #if os(iOS)
+      queue.async {
+        guard let device = self.device, (try? device.lockForConfiguration()) != nil else { return }
+        defer { device.unlockForConfiguration() }
+        let bias = min(
+          max(Float(value), device.minExposureTargetBias), device.maxExposureTargetBias)
+        device.setExposureTargetBias(bias)
+      }
+    #endif
+  }
+
   public func capture() async throws -> Data {
     try await withCheckedThrowingContinuation { continuation in
       queue.async {

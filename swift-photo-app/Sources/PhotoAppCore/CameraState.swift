@@ -25,6 +25,8 @@ public struct CameraState: Equatable, Sendable {
 
   public var phase: Phase
   public var preset: CompositionPreset
+  /// 明るさの補正（EV）。構図を変えても、次の写真でも引き継ぐ。
+  public var exposure = 0.0
   /// 最後に写真へ保存した1枚。左下のサムネイルに出す。
   public var lastSaved: Shot?
   /// 撮影に失敗したときなど、ヒントの代わりに出す一言。
@@ -49,6 +51,7 @@ public enum CameraEvent: Equatable, Sendable {
   case cameraUnavailable(String)
   case presetSelected(CompositionPreset.ID)
   case slid(SlideDirection)
+  case exposureChanged(Double)
   case shutterTapped
   case captured(Data)
   case captureFailed(String)
@@ -63,6 +66,7 @@ public enum CameraEvent: Equatable, Sendable {
 public enum CameraEffect: Equatable, Sendable {
   case startCamera
   case setZoom(Double)
+  case setExposure(Double)
   case capture
   case save(Data)
 }
@@ -98,6 +102,10 @@ public func reduce(
 
   case (_, .slid(let direction)):
     return select(state.preset.neighbor(direction), in: state)
+
+  case (.ready, .exposureChanged(let value)):
+    next.exposure = Exposure.normalized(value)
+    return (next, next.exposure == state.exposure ? [] : [.setExposure(next.exposure)])
 
   case (.ready, .shutterTapped):
     next.phase = .capturing
