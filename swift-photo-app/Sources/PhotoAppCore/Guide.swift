@@ -12,6 +12,10 @@ public struct GuideGeometry {
 }
 
 extension Guide {
+  /// 下の操作ボタンと重ならないように線を消し始める高さと、消えきる高さ（画面の高さに対する比）。
+  public static let fadeStart = 0.675
+  public static let fadeEnd = 0.695
+
   /// 画面サイズからアシスト線を計算する。撮影画面と確認画面で同じ結果を使う。
   public func geometry(in size: CGSize) -> GuideGeometry {
     let path = CGMutablePath()

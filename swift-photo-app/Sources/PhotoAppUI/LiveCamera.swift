@@ -19,7 +19,9 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
         do {
           try self.configure()
           self.session.startRunning()
-          continuation.resume(returning: nil)
+          // startRunning は失敗してもエラーを投げないので、動いているかを確かめる。
+          continuation.resume(
+            returning: self.session.isRunning ? nil : .unavailable("カメラを起動できませんでした"))
         } catch {
           continuation.resume(
             returning: error as? CameraError ?? .unavailable("カメラを開けませんでした"))

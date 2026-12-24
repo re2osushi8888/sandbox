@@ -19,6 +19,20 @@ struct GeometryTests {
     #expect(geometry.dots.allSatisfy(bounds.contains))
   }
 
+  @Test(
+    "点と閉じた図形は、下の操作ボタン側で薄れる範囲にかからない", arguments: CompositionPreset.food)
+  func guideStaysAboveFade(preset: CompositionPreset) {
+    let geometry = preset.guide.geometry(in: screen)
+    let limit = screen.height * Guide.fadeStart
+    #expect(geometry.dots.allSatisfy { $0.y < limit })
+    if preset.guide == .thirds {
+      // 三分割は縦線が下まで伸びるので、下側の横線の位置だけを確かめる。
+      #expect(screen.height * 2 / 3 < limit)
+    } else {
+      #expect(geometry.lines.boundingBoxOfPath.maxY < limit)
+    }
+  }
+
   @Test("C構図の線は右側が開いている")
   func cCurveOpensRight() {
     let box = Guide.cCurve.geometry(in: screen).lines.boundingBoxOfPath

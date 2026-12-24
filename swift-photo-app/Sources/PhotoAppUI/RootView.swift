@@ -12,6 +12,7 @@ public struct RootView: View {
     ZStack {
       Theme.night
       CameraScreen(model: model)
+        .accessibilityHidden(isReviewing)
       if case .reviewing(let shot, let status) = model.state.phase {
         ReviewScreen(shot: shot, status: status, send: model.send)
           .transition(.opacity)

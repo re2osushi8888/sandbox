@@ -21,7 +21,10 @@ struct GuideOverlay: View {
     // 下の操作ボタンと重ならないように、線を途中で消す。
     .mask {
       LinearGradient(
-        stops: [.init(color: .black, location: 0.655), .init(color: .clear, location: 0.685)],
+        stops: [
+          .init(color: .black, location: Guide.fadeStart),
+          .init(color: .clear, location: Guide.fadeEnd),
+        ],
         startPoint: .top, endPoint: .bottom)
     }
     .allowsHitTesting(false)

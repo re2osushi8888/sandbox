@@ -3,7 +3,7 @@ import PhotoAppCore
 import SwiftUI
 
 /// パッケージに同梱した写真。今はデザイン画像から切り出した仮素材。
-enum Photos {
+enum BundledPhotos {
   static func image(_ name: String) -> Image {
     guard let url = Bundle.module.url(forResource: name, withExtension: "jpg"),
       let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -54,7 +54,7 @@ struct ShotImage: View {
     }
     .task(id: photo) {
       let (photo, maxPixel) = (photo, maxPixel)
-      decoded = await Task.detached { Photos.downsampled(photo, maxPixel: maxPixel) }.value
+      decoded = await Task.detached { BundledPhotos.downsampled(photo, maxPixel: maxPixel) }.value
     }
   }
 }
@@ -62,19 +62,19 @@ struct ShotImage: View {
 extension Article {
   var thumbnail: Image {
     switch id {
-    case .ramen: Photos.image("ramen")
-    case .cCurve: Photos.image("omurice")
-    case .triangle: Photos.image("teishoku")
-    case .windowLight: Photos.image("parfait")
-    case .angles: Photos.image("donburi")
+    case .ramen: BundledPhotos.image("ramen")
+    case .cCurve: BundledPhotos.image("omurice")
+    case .triangle: BundledPhotos.image("teishoku")
+    case .windowLight: BundledPhotos.image("parfait")
+    case .angles: BundledPhotos.image("donburi")
     }
   }
 
   /// アシスト線が描き込まれた解説用の写真。線が切れないように全幅で見せる。
   var guidedPhoto: Image? {
     switch id {
-    case .cCurve: Photos.image("pasta-guide")
-    case .triangle: Photos.image("parfait-guide")
+    case .cCurve: BundledPhotos.image("pasta-guide")
+    case .triangle: BundledPhotos.image("parfait-guide")
     default: nil
     }
   }

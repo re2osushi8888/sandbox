@@ -23,13 +23,13 @@ public struct DemoCamera: CameraClient {
   public func setZoom(display: Double) {}
 
   public func capture() async throws -> Data {
-    guard let photo = Photos.data("donburi") else {
+    guard let photo = BundledPhotos.data("donburi") else {
       throw CameraError.unavailable("サンプル写真がありません")
     }
     return photo
   }
 
   @MainActor public func makePreview() -> AnyView {
-    AnyView(FillImage(image: Photos.image("donburi")))
+    AnyView(FillImage(image: BundledPhotos.image("donburi")))
   }
 }
