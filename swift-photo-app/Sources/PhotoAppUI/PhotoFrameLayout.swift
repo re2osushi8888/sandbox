@@ -4,7 +4,7 @@ import SwiftUI
 /// 写真を画面の上端から左右いっぱいに敷き、操作を下の帯にまとめる。
 /// 撮影画面と確認画面で写真の位置をそろえるため、両方で使う。
 struct PhotoFrameLayout<Top: View, Photo: View, Bottom: View, Background: View>: View {
-  /// 写真の上端に重ねる短い一言。
+  /// 写真の上端に重ねるもの。
   @ViewBuilder let top: Top
   @ViewBuilder let photo: Photo
   @ViewBuilder let bottom: Bottom

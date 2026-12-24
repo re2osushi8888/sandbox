@@ -13,9 +13,14 @@ struct CameraScreen: View {
 
   var body: some View {
     PhotoFrameLayout {
-      topBar
+      EmptyView()
     } photo: {
       viewfinder
+      // 操作する指の近くで読めるように、ダイヤルのすぐ上に出す。
+      hint
+        .padding(.horizontal, 14)
+        .padding(.bottom, 14)
+        .frame(maxHeight: .infinity, alignment: .bottom)
       message
     } bottom: {
       VStack(spacing: 8) {
@@ -96,7 +101,7 @@ struct CameraScreen: View {
     return new
   }
 
-  private var topBar: some View {
+  private var hint: some View {
     HStack(spacing: 10) {
       Text(state.notice ?? state.preset.hint)
         .font(.system(size: 15, weight: .semibold))
