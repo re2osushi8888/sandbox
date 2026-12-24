@@ -7,6 +7,8 @@
 - 開発に必要なもの: Xcode、[mise](https://mise.jdx.dev/)
   （2026年12月時点の App Store 版 Xcode 27.3 には macOS 26.6 以降が必要）
 
+誰のためのアプリかは [docs/persona.md](docs/persona.md) を参照。
+
 ## iPhone で動かす
 
 1. Xcode を起動し、Settings > Accounts で Apple ID を追加する（無料のもので可）
