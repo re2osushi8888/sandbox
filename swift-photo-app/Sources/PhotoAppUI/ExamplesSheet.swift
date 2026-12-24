@@ -53,10 +53,10 @@ struct ExamplesSheet: View {
     } label: {
       Text(showsGuide ? "線を隠す" : "線を表示")
         .font(.system(size: 14, weight: .semibold))
-        .foregroundStyle(Theme.accent)
+        .foregroundStyle(Theme.accentText)
         .padding(.horizontal, 14)
         .frame(height: 36)
-        .background(Theme.accent.opacity(0.13), in: Capsule())
+        .background(Theme.accent.opacity(0.3), in: Capsule())
     }
     .buttonStyle(.plain)
   }

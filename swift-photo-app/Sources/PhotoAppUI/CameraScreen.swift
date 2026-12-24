@@ -18,7 +18,7 @@ struct CameraScreen: View {
       viewfinder
       message
     } bottom: {
-      VStack(spacing: 14) {
+      VStack(spacing: 18) {
         presetPicker
         shutterRow
       }

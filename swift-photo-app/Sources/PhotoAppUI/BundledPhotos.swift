@@ -85,12 +85,11 @@ extension Article {
     }
   }
 
-  /// アシスト線が描き込まれた解説用の写真。線が切れないように全幅で見せる。
-  @MainActor var guidedPhoto: Image? {
+  /// 構図の解説で、線を重ねて見せる作例。構図以外のコラムでは nil。
+  var example: Example? {
     switch id {
-    case .cCurve: BundledPhotos.image("pasta-guide")
-    case .triangle: BundledPhotos.image("parfait-guide")
-    default: nil
+    case .cCurve, .triangle: CompositionPreset.food(presetID).examples.first
+    case .ramen, .windowLight, .angles: nil
     }
   }
 }

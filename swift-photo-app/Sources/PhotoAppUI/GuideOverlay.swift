@@ -18,6 +18,8 @@ struct GuideDrawing: View {
       for dot in geometry.dots {
         let box = CGRect(origin: dot, size: .zero).insetBy(dx: -dotRadius, dy: -dotRadius)
         context.fill(Path(ellipseIn: box), with: .color(Theme.accent))
+        // 卵やチーズなど黄色い料理の上でも見分けられるように、白いふちをつける。
+        context.stroke(Path(ellipseIn: box), with: .color(.white), lineWidth: dotRadius / 4)
       }
     }
     .allowsHitTesting(false)

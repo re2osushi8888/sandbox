@@ -21,7 +21,8 @@ struct PhotoFrameLayout<Top: View, Photo: View, Bottom: View, Background: View>:
         .padding(.horizontal, 10)
         .layoutPriority(1)
       bottom
-        .frame(maxHeight: .infinity)
+        // 親指が届きやすいように、操作は画面の下端に寄せる。
+        .frame(maxHeight: .infinity, alignment: .bottom)
         .frame(minHeight: 176)
         .padding(.horizontal, 20)
     }

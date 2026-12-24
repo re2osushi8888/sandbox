@@ -44,16 +44,14 @@ struct ArticleScreen: View {
     .environment(\.colorScheme, .light)
   }
 
+  /// 構図の解説では、作例の写真に線を重ねて見せる。
   @ViewBuilder private var hero: some View {
-    if let photo = article.guidedPhoto {
-      ZStack(alignment: .bottom) {
-        Theme.night
-        photo.resizable().scaledToFit()
-          .mask {
-            LinearGradient(
-              stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.06)],
-              startPoint: .top, endPoint: .bottom)
-          }
+    if let example = article.example {
+      Color.clear.overlay {
+        BundledPhotos.image(example.id)
+          .resizable()
+          .aspectRatio(3 / 4, contentMode: .fill)
+          .overlay { GuideDrawing(color: Theme.accent) { example.mark.geometry(in: $0) } }
       }
     } else {
       FillImage(image: article.thumbnail)
@@ -88,9 +86,9 @@ struct ArticleScreen: View {
         HStack(spacing: 15) {
           Text("\(index + 1)")
             .font(.system(size: 16, weight: .bold))
-            .foregroundStyle(Theme.accent)
+            .foregroundStyle(Theme.accentText)
             .frame(width: 30, height: 30)
-            .background(Theme.accent.opacity(0.13), in: Circle())
+            .background(Theme.accent.opacity(0.3), in: Circle())
           Text(step).font(.system(size: 16, weight: .medium))
           Spacer(minLength: 0)
         }

@@ -34,7 +34,7 @@ extension CompositionPreset {
     hint: "真上から、お皿を円の中に入れる")
   public static let thirds = CompositionPreset(
     id: .thirds, name: "テーブル全体", technique: "三分割構図", guide: .thirds, zoom: 1,
-    hint: "主役の料理を赤い点に置く")
+    hint: "主役の料理を黄色い点に置く")
 
   public static func food(_ id: ID) -> CompositionPreset {
     food.first { $0.id == id } ?? cCurve

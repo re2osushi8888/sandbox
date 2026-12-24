@@ -28,7 +28,7 @@ extension Article {
   public static let list: [Article] = [
     Article(
       id: .cCurve, label: "C構図の解説", title: "C構図で、\n丸いお皿を生かす", topic: "構図",
-      body: "お皿のふちを「C」の形に切り取ると、奥行きと余白が生まれます。\n主役は、赤い点のあたりに。",
+      body: "お皿のふちを「C」の形に切り取ると、奥行きと余白が生まれます。\n主役は、黄色い点のあたりに。",
       steps: ["2倍ズームで少し離れる", "お皿は少しはみ出してOK", "光は横から"],
       presetID: .cCurve),
     Article(

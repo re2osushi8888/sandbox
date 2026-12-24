@@ -1,7 +1,10 @@
 import SwiftUI
 
+/// 色の役割は docs/design.md にまとめている。
 enum Theme {
-  static let accent = Color(red: 0.92, green: 0.31, blue: 0.18)
+  static let accent = Color(red: 0.95, green: 0.72, blue: 0.16)
+  /// クリーム色の上で文字に使う、濃いマスタード。
+  static let accentText = Color(red: 0.50, green: 0.34, blue: 0.0)
   static let cream = Color(red: 0.96, green: 0.93, blue: 0.88)
   static let card = Color(red: 0.98, green: 0.955, blue: 0.93)
   static let ink = Color(red: 0.17, green: 0.10, blue: 0.07)
@@ -27,7 +30,7 @@ struct PrimaryButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .font(.system(size: 18, weight: .semibold))
-      .foregroundStyle(.white)
+      .foregroundStyle(Theme.ink)
       .frame(maxWidth: .infinity)
       .frame(height: 54)
       .background(Theme.accent, in: Capsule())
