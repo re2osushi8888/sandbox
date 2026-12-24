@@ -1,57 +1,55 @@
-# PhotoApp
+# 料理カメラ（PhotoApp）
 
-macOS 向けの最小限のカメラアプリ（SwiftUI + AVFoundation）。ライブプレビューを表示し、
-シャッターボタン（またはスペースキー）で撮影した写真を JPEG で `~/Pictures/PhotoApp/` に保存する。
+構図のアシスト線に合わせて撮るだけで、料理がおいしそうに写る iPhone アプリ。
+構図を選ぶと、アシスト線・ズーム・ヒントがまとめて切り替わる。
 
-## 必要なもの
+- 対象: iOS 18 以降（iPhone 16 Pro を想定）
+- 開発に必要なもの: Xcode、[mise](https://mise.jdx.dev/)
+  （2026年12月時点の App Store 版 Xcode 27.3 には macOS 26.6 以降が必要）
 
-- macOS 14 以降、カメラ付きの Mac
-- Swift 6 ツールチェーン（Command Line Tools で可）
-- [mise](https://mise.jdx.dev/)（`mise install` で lefthook などをインストール）
+## iPhone で動かす
 
-Xcode は不要。SwiftPM でビルドし、`scripts/bundle.sh` で `.app` を組み立てる
-（カメラ権限ダイアログを出すには `.app` 形式である必要があるため）。
+1. Xcode を起動し、Settings > Accounts で Apple ID を追加する（無料のもので可）
+2. iPhone の「設定 > プライバシーとセキュリティ > デベロッパモード」をオンにする
+   （項目がなければ、iPhone を Mac につないで Xcode を開くと現れる）
+3. `mise install && mise run open`
+4. Xcode の Signing & Capabilities で Team を選び、接続した iPhone を選んで実行（⌘R）
+5. 初回に「信頼されていないデベロッパ」と出たら、iPhone の
+   「設定 > 一般 > VPN とデバイス管理」で信頼する
 
-## 使い方
+プロジェクトは毎回生成し直すので、Team の選択を残すには `App/Config/Local.xcconfig` に
+`DEVELOPMENT_TEAM = XXXXXXXXXX` と書く（git には入らない）。
+無料の Apple ID で入れたアプリは7日で期限が切れるので、そのときは再度実行する。
 
-```sh
-cd swift-photo-app
-mise install
-mise run run      # build/PhotoApp.app を作成して起動
-```
+シミュレータではカメラを使えないため、代わりにサンプル写真を表示する。
 
 ## タスク
 
 | コマンド | 内容 |
 | --- | --- |
-| `mise run lint` | swift-format で検査（`--strict`） |
-| `mise run format` | swift-format で整形 |
-| `mise run build` | `swift build` |
-| `mise run test` | `swift test`（Swift Testing） |
 | `mise run check` | lint・build・test をまとめて実行 |
-| `mise run app` | リリースビルドして `build/PhotoApp.app` を作成 |
-| `mise run run` | `.app` を作成して起動 |
-| `mise run hooks:install` | リポジトリに lefthook の pre-push フックを登録 |
-
-## git hook（lefthook）
-
-リポジトリ直下の `lefthook.yml` で、`swift-photo-app/` 配下に変更がある push のときだけ
-`lint` → `build` → `test` を実行する。CI は使わない。
-
-```sh
-mise run hooks:install
-```
+| `mise run lint` / `format` | swift-format で検査 / 整形 |
+| `mise run build` | パッケージと iOS アプリのビルド（Xcode がなければ iOS は飛ばす） |
+| `mise run test` | ユニットテスト |
+| `mise run open` | Xcode プロジェクトを生成して開く |
+| `mise run hooks:install` | push 時に lint・build・test を走らせるフックを登録 |
 
 ## 構成
 
-- `Sources/PhotoAppCore/` — 写真の保存ロジック（UI 非依存、テスト対象）
-- `Sources/PhotoApp/` — SwiftUI のアプリ本体とカメラ制御
-- `Tests/PhotoAppCoreTests/` — ユニットテスト
-- `scripts/bundle.sh` — `.app` の組み立てとアドホック署名
-- `Info.plist` — バンドル情報とカメラ利用目的（`NSCameraUsageDescription`）
+- `Sources/PhotoAppCore/` — 純粋なロジック。構図プリセット、アシスト線の計算、状態遷移、
+  切り抜き、コラムの内容。テスト対象
+- `Sources/PhotoAppUI/` — SwiftUI の画面と、カメラ・写真保存の実装
+- `App/` — iOS アプリ本体。XcodeGen の定義と起動処理だけ
 
-## 既知の制限
+操作は `CameraEvent` として `reduce` に渡り、次の `CameraState` と `CameraEffect` が返る。
+カメラなどの副作用は `CameraModel` が `CameraEffect` を受けて実行する。
 
-- SwiftLint は Xcode（完全版）に含まれる sourcekitd を必要とするため未導入。
-  `.swiftlint.yml` は Xcode を入れたあとに使う想定で置いてある。
-- 撮影・保存の実機動作はカメラのある Mac で手動確認が必要（ユニットテストは保存ロジックのみ）。
+- 構図を増やす: `CompositionPreset` と `Guide` に追加する
+- コラムを増やす: `Article` に追加する
+
+## 仕様メモ
+
+- 写真には、画面に見えていた範囲だけを切り抜いて残す（アシスト線は写らない）
+- 被写界深度（ボケ）、風景モード、人物モードは未実装
+- `Sources/PhotoAppUI/Resources/` の写真は、デザイン画像から切り出した低解像度の仮素材。
+  公開前に差し替える

@@ -1,0 +1,3 @@
+// 実機で動かすための署名設定。Team ID は git に入れず、同じフォルダの Local.xcconfig に書く。
+//   DEVELOPMENT_TEAM = XXXXXXXXXX
+#include? "Local.xcconfig"

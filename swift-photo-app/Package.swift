@@ -3,24 +3,23 @@ import PackageDescription
 
 let package = Package(
   name: "PhotoApp",
+  defaultLocalization: "ja",
   platforms: [
-    .macOS(.v14)
+    .iOS(.v18),
+    // 画面とロジックを Xcode なしでもビルド・テストできるように macOS も対象にする。
+    .macOS(.v15),
   ],
   products: [
-    .executable(name: "PhotoApp", targets: ["PhotoApp"])
+    .library(name: "PhotoAppUI", targets: ["PhotoAppUI"])
   ],
   targets: [
+    .target(name: "PhotoAppCore"),
     .target(
-      name: "PhotoAppCore"
+      name: "PhotoAppUI",
+      dependencies: ["PhotoAppCore"],
+      resources: [.process("Resources")]
     ),
-    .executableTarget(
-      name: "PhotoApp",
-      dependencies: ["PhotoAppCore"]
-    ),
-    .testTarget(
-      name: "PhotoAppCoreTests",
-      dependencies: ["PhotoAppCore"]
-    ),
+    .testTarget(name: "PhotoAppCoreTests", dependencies: ["PhotoAppCore"]),
   ],
   swiftLanguageModes: [.v6]
 )

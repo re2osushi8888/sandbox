@@ -1,0 +1,81 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import Testing
+
+@testable import PhotoAppCore
+
+@Suite("アシスト線・倍率・切り抜き")
+struct GeometryTests {
+  /// iPhone 16 Pro の画面サイズ（ポイント）。
+  private let screen = CGSize(width: 402, height: 874)
+
+  @Test("アシスト線と点は画面内に収まる", arguments: CompositionPreset.food)
+  func guideFitsScreen(preset: CompositionPreset) {
+    let geometry = preset.guide.geometry(in: screen)
+    let bounds = CGRect(origin: .zero, size: screen)
+    #expect(bounds.contains(geometry.lines.boundingBoxOfPath.insetBy(dx: 0.01, dy: 0.01)))
+    #expect(!geometry.dots.isEmpty)
+    #expect(geometry.dots.allSatisfy(bounds.contains))
+  }
+
+  @Test("C構図の線は右側が開いている")
+  func cCurveOpensRight() {
+    let box = Guide.cCurve.geometry(in: screen).lines.boundingBoxOfPath
+    #expect(box.minX < screen.width * 0.05)
+    #expect(box.maxX < screen.width * 0.9)
+  }
+
+  @Test("見た目の倍率をカメラの倍率に変換し、対応範囲に収める")
+  func zoomConversion() {
+    #expect(deviceZoomFactor(display: 2, displayMultiplier: 0.5, supported: 1...20) == 4)
+    #expect(deviceZoomFactor(display: 2, displayMultiplier: 1, supported: 1...20) == 2)
+    #expect(deviceZoomFactor(display: 2, displayMultiplier: 0.5, supported: 1...3) == 3)
+  }
+
+  @Test("中央を縦横比どおりに切り抜く")
+  func centeredCrop() {
+    let source = CGSize(width: 300, height: 400)
+    #expect(
+      PhotoCropper.centeredCrop(of: source, aspect: 0.5)
+        == CGRect(x: 50, y: 0, width: 200, height: 400))
+    #expect(
+      PhotoCropper.centeredCrop(of: source, aspect: 1)
+        == CGRect(x: 0, y: 50, width: 300, height: 300))
+  }
+
+  @Test("横向きで記録された写真も、縦向きに直してから切り抜く")
+  func cropRespectsOrientation() throws {
+    let cropped = try PhotoCropper.crop(
+      try makeJPEG(width: 400, height: 300, orientation: 6), aspect: 0.5)
+    let source = try #require(CGImageSourceCreateWithData(cropped as CFData, nil))
+    let info = try #require(
+      CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+    #expect(info[kCGImagePropertyPixelWidth] as? Int == 200)
+    #expect(info[kCGImagePropertyPixelHeight] as? Int == 400)
+    #expect((info[kCGImagePropertyOrientation] as? Int ?? 1) == 1)
+  }
+
+  @Test("画像でないデータはエラーになる")
+  func rejectsInvalidData() {
+    #expect(throws: PhotoCropper.Failure.self) {
+      try PhotoCropper.crop(Data([0, 1, 2]), aspect: 1)
+    }
+  }
+
+  private func makeJPEG(width: Int, height: Int, orientation: Int) throws -> Data {
+    let context = try #require(
+      CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    let image = try #require(context.makeImage())
+    let data = NSMutableData()
+    let destination = try #require(
+      CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
+    CGImageDestinationAddImage(
+      destination, image, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+    #expect(CGImageDestinationFinalize(destination))
+    return data as Data
+  }
+}
