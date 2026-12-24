@@ -4,7 +4,17 @@ import SwiftUI
 
 /// パッケージに同梱した写真。今はデザイン画像から切り出した仮素材。
 enum BundledPhotos {
-  static func image(_ name: String) -> Image {
+  /// 画面を描き直すたびに読み込まないように、一度読んだ写真を残す。
+  @MainActor private static var cache: [String: Image] = [:]
+
+  @MainActor static func image(_ name: String) -> Image {
+    if let cached = cache[name] { return cached }
+    let image = load(name)
+    cache[name] = image
+    return image
+  }
+
+  private static func load(_ name: String) -> Image {
     guard let url = Bundle.module.url(forResource: name, withExtension: "jpg"),
       let source = CGImageSourceCreateWithURL(url as CFURL, nil),
       let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
@@ -59,8 +69,13 @@ struct ShotImage: View {
   }
 }
 
+extension CompositionPreset {
+  /// 選ぶときの見本。作例の1枚目を使う。
+  @MainActor var cover: Image { BundledPhotos.image(examples.first?.id ?? "") }
+}
+
 extension Article {
-  var thumbnail: Image {
+  @MainActor var thumbnail: Image {
     switch id {
     case .ramen: BundledPhotos.image("ramen")
     case .cCurve: BundledPhotos.image("omurice")
@@ -71,7 +86,7 @@ extension Article {
   }
 
   /// アシスト線が描き込まれた解説用の写真。線が切れないように全幅で見せる。
-  var guidedPhoto: Image? {
+  @MainActor var guidedPhoto: Image? {
     switch id {
     case .cCurve: BundledPhotos.image("pasta-guide")
     case .triangle: BundledPhotos.image("parfait-guide")

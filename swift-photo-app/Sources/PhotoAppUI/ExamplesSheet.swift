@@ -9,8 +9,13 @@ struct ExamplesSheet: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       HStack {
-        Text("\(preset.name)の作例")
-          .font(.system(size: 26, weight: .bold))
+        VStack(alignment: .leading, spacing: 4) {
+          Text("\(preset.name)の作例")
+            .font(.system(size: 24, weight: .bold))
+          Text("この撮り方は「\(preset.technique)」といいます")
+            .font(.system(size: 13))
+            .opacity(0.7)
+        }
         Spacer()
         guideToggle
       }

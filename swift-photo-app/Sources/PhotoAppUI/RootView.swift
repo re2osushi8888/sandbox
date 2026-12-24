@@ -19,14 +19,6 @@ public struct RootView: View {
       }
     }
     .animation(.easeOut(duration: 0.2), value: isReviewing)
-    .onGeometryChange(for: CGFloat.self) { proxy in
-      let insets = proxy.safeAreaInsets
-      let width = proxy.size.width + insets.leading + insets.trailing
-      let height = proxy.size.height + insets.top + insets.bottom
-      return height > 0 ? width / height : 0
-    } action: { aspect in
-      if aspect > 0 { model.screenAspect = aspect }
-    }
     .task { model.send(.appeared) }
   }
 

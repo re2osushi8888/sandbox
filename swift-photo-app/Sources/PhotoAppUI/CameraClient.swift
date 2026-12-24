@@ -1,4 +1,5 @@
 import Foundation
+import PhotoAppCore
 import SwiftUI
 
 public enum CameraError: Error, Equatable {
@@ -13,6 +14,10 @@ public protocol CameraClient: Sendable {
   func setZoom(display: Double)
   /// 明るさの補正（EV）。0 で自動の明るさに戻る。
   func setExposure(_ value: Double)
+  func setFocus(_ focus: Focus)
+  /// ピントを選んだあとに、写している場所が大きく変わると知らせる。
+  var sceneChanges: AsyncStream<Void> { get }
+  /// 縦 4:3 の写真を撮る。プレビューに見えている範囲と一致する。
   func capture() async throws -> Data
   @MainActor func makePreview() -> AnyView
 }
@@ -24,15 +29,17 @@ public struct DemoCamera: CameraClient {
   public func start() async throws(CameraError) {}
   public func setZoom(display: Double) {}
   public func setExposure(_ value: Double) {}
+  public func setFocus(_ focus: Focus) {}
+  public var sceneChanges: AsyncStream<Void> { AsyncStream { $0.finish() } }
 
   public func capture() async throws -> Data {
-    guard let photo = BundledPhotos.data("donburi") else {
+    guard let photo = BundledPhotos.data("center-salad") else {
       throw CameraError.unavailable("サンプル写真がありません")
     }
     return photo
   }
 
   @MainActor public func makePreview() -> AnyView {
-    AnyView(FillImage(image: BundledPhotos.image("donburi")))
+    AnyView(FillImage(image: BundledPhotos.image("center-salad")))
   }
 }

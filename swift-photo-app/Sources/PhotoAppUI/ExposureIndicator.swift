@@ -20,7 +20,7 @@ struct ExposureIndicator: View {
         .frame(width: 28, height: 28)
         .background(Theme.night.opacity(0.55), in: Circle())
         .overlay(alignment: .trailing) {
-          if isAdjusting || exposure != 0 {
+          if isAdjusting {
             Text(Exposure.label(exposure))
               .font(.system(size: 14, weight: .bold).monospacedDigit())
               .fixedSize()

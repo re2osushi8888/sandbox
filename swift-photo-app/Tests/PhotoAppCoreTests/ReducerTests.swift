@@ -8,6 +8,11 @@ struct ReducerTests {
   private let photo = Data([1, 2, 3])
   private var shot: Shot { Shot(photo: photo, preset: .cCurve) }
 
+  /// 構図を選んだときに送られる、ズームと自動ピントの設定。
+  private func aim(_ preset: CompositionPreset) -> [CameraEffect] {
+    [.setZoom(preset.zoom), .setFocus(Focus(point: preset.guide.subject, isChosen: false))]
+  }
+
   /// イベントを順に流し、最後の状態とすべての副作用を返す。
   private func run(
     _ events: [CameraEvent], from initial: CameraState = CameraState()
@@ -25,7 +30,7 @@ struct ReducerTests {
     ])
     #expect(result.state.phase == .reviewing(shot, .saved))
     #expect(result.state.lastSaved == shot)
-    #expect(result.effects == [.startCamera, .setZoom(2), .capture, .save(photo)])
+    #expect(result.effects == [.startCamera] + aim(.cCurve) + [.capture, .save(photo)])
   }
 
   @Test("撮影中にシャッターを連打しても1枚しか撮らない")
@@ -42,13 +47,33 @@ struct ReducerTests {
         .exposureChanged(9), .slid(.next), .shutterTapped, .captured(photo), .reviewClosed,
       ], from: CameraState(phase: .ready))
     #expect(result.state.exposure == 2)
-    #expect(result.effects == [.setExposure(2), .setZoom(2), .capture])
+    #expect(result.effects == [.setExposure(2)] + aim(.triangle) + [.capture])
   }
 
   @Test("明るさが変わらないときや撮影中は、カメラを操作しない")
   func exposureIgnored() {
     #expect(run([.exposureChanged(0.05)], from: CameraState(phase: .ready)).effects.isEmpty)
     #expect(run([.exposureChanged(1)], from: CameraState(phase: .capturing)).effects.isEmpty)
+  }
+
+  @Test("タップした位置にピントを合わせ、写す場所が変わったら自動に戻す")
+  func focusReturnsToAuto() {
+    let point = CGPoint(x: 0.2, y: 0.3)
+    let tapped = run([.focusTapped(point)], from: CameraState(phase: .ready))
+    #expect(tapped.state.chosenFocus == point)
+    #expect(tapped.effects == [.setFocus(Focus(point: point, isChosen: true))])
+
+    let moved = run([.sceneChanged, .sceneChanged], from: tapped.state)
+    #expect(moved.state.chosenFocus == nil)
+    #expect(moved.effects == [aim(.cCurve)[1]])
+  }
+
+  @Test("構図を変えたら、タップで選んだピントは解除する")
+  func presetClearsFocus() {
+    let result = run(
+      [.focusTapped(CGPoint(x: 0.2, y: 0.3)), .slid(.next)], from: CameraState(phase: .ready))
+    #expect(result.state.chosenFocus == nil)
+    #expect(result.effects.suffix(2) == aim(.triangle)[...])
   }
 
   @Test("権限がなければ撮影できない")
@@ -62,21 +87,21 @@ struct ReducerTests {
   func presetChangesZoom() {
     let result = run([.presetSelected(.thirds)], from: CameraState(phase: .ready))
     #expect(result.state.preset == .thirds)
-    #expect(result.effects == [.setZoom(1)])
+    #expect(result.effects == aim(.thirds))
   }
 
   @Test("起動中に選んだ構図の倍率は、カメラの準備ができてから反映する")
   func presetWhileStarting() {
     let result = run([.appeared, .presetSelected(.thirds), .cameraStarted])
-    #expect(result.effects == [.startCamera, .setZoom(1)])
+    #expect(result.effects == [.startCamera] + aim(.thirds))
   }
 
   @Test("横スライドは順番に進み、端で止まる")
   func slideStopsAtEdges() {
-    let ready = CameraState(phase: .ready, preset: .thirds)
-    #expect(run([.slid(.next)], from: ready).state.preset == .cCurve)
-    #expect(run([.slid(.previous)], from: ready).state.preset == .thirds)
-    #expect(run(Array(repeating: .slid(.next), count: 9), from: ready).state.preset == .centered)
+    let ready = CameraState(phase: .ready, preset: .cCurve)
+    #expect(run([.slid(.next)], from: ready).state.preset == .triangle)
+    #expect(run([.slid(.previous)], from: ready).state.preset == .cCurve)
+    #expect(run(Array(repeating: .slid(.next), count: 9), from: ready).state.preset == .thirds)
   }
 
   @Test("撮影中は構図を切り替えられない")

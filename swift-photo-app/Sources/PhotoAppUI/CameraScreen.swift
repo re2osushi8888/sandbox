@@ -7,15 +7,21 @@ struct CameraScreen: View {
   @State private var showsExamples = false
   @State private var drag: ViewfinderDrag?
   @GestureState private var isDragging = false
-  @Namespace private var selection
   @Environment(\.openURL) private var openURL
 
   private var state: CameraState { model.state }
 
   var body: some View {
-    ZStack {
-      viewfinder.ignoresSafeArea()
-      controls
+    PhotoFrameLayout {
+      topBar
+    } photo: {
+      viewfinder
+      message
+    } bottom: {
+      VStack(spacing: 14) {
+        presetPicker
+        shutterRow
+      }
     }
     .animation(.snappy(duration: 0.3), value: state.preset)
     .sensoryFeedback(.selection, trigger: state.preset)
@@ -30,29 +36,34 @@ struct CameraScreen: View {
   }
 
   private var viewfinder: some View {
-    ZStack {
-      model.camera.makePreview()
-      LinearGradient(
-        stops: [
-          .init(color: Theme.night.opacity(0.45), location: 0),
-          .init(color: .clear, location: 0.2),
-          .init(color: .clear, location: 0.6),
-          .init(color: Theme.night.opacity(0.75), location: 0.85),
-        ], startPoint: .top, endPoint: .bottom)
-      if showsGuide {
-        GuideOverlay(guide: state.preset.guide)
-          .id(state.preset.id)
-          .transition(.opacity)
-        ExposureIndicator(
-          exposure: state.exposure, isAdjusting: isDragging && drag?.isVertical == true
-        ) { model.send(.exposureChanged($0)) }
-        .padding(.trailing, 10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-        .offset(y: -150)
+    GeometryReader { proxy in
+      ZStack {
+        model.camera.makePreview()
+        if showsGuide {
+          GuideOverlay(guide: state.preset.guide)
+            .id(state.preset.id)
+            .transition(.opacity)
+          if let focus = state.chosenFocus {
+            FocusMark()
+              .id("\(focus)")
+              .position(x: focus.x * proxy.size.width, y: focus.y * proxy.size.height)
+          }
+          ExposureIndicator(
+            exposure: state.exposure, isAdjusting: isDragging && drag?.isVertical == true
+          ) { model.send(.exposureChanged($0)) }
+          .padding(.trailing, 8)
+          .frame(maxWidth: .infinity, alignment: .trailing)
+        }
       }
+      .contentShape(Rectangle())
+      .gesture(viewfinderDrag)
+      .simultaneousGesture(
+        SpatialTapGesture().onEnded { tap in
+          model.send(
+            .focusTapped(
+              CGPoint(x: tap.location.x / proxy.size.width, y: tap.location.y / proxy.size.height)))
+        })
     }
-    .contentShape(Rectangle())
-    .gesture(viewfinderDrag)
   }
 
   /// 横スライドで構図、縦スライドで明るさを変える。向きは動かし始めに決め、途中では変えない。
@@ -83,34 +94,19 @@ struct CameraScreen: View {
     return new
   }
 
-  private var controls: some View {
-    VStack(spacing: 0) {
-      header
-      Spacer()
-      message
-      Spacer()
-      hintRow
-      presetPicker.padding(.top, 20)
-      shutterRow.padding(.top, 28)
+  private var topBar: some View {
+    HStack(spacing: 12) {
+      Text(state.notice ?? state.preset.hint)
+        .font(.system(size: 17, weight: .semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+      Spacer(minLength: 0)
+      Text(state.preset.zoomLabel)
+        .font(.system(size: 15, weight: .bold))
+        .contentTransition(.numericText())
+        .opacity(0.7)
+        .accessibilityLabel("ズーム \(state.preset.zoomLabel)")
     }
-    .foregroundStyle(Theme.line)
-    .padding(.horizontal, 18)
-    .padding(.bottom, 20)
-  }
-
-  private var header: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Label("料理", systemImage: "fork.knife")
-        .font(.system(size: 15, weight: .medium))
-        .padding(.horizontal, 16)
-        .frame(height: 34)
-        .glassCapsule()
-        .frame(maxWidth: .infinity)
-      Text("料理カメラ")
-        .font(.system(size: 28, weight: .bold))
-        .shadow(color: .black.opacity(0.3), radius: 4)
-    }
-    .allowsHitTesting(false)
   }
 
   /// カメラを使えないときの案内。
@@ -134,82 +130,63 @@ struct CameraScreen: View {
     }
   }
 
-  private var hintRow: some View {
-    HStack(spacing: 10) {
-      Button {
-        showsExamples = true
-      } label: {
-        Text("作例")
-          .font(.system(size: 15, weight: .semibold))
-          .frame(width: 58, height: 42)
-          .glassCapsule()
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel("\(state.preset.name)の作例")
-      Text(state.notice ?? state.preset.hint)
-        .font(.system(size: 15, weight: .medium))
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .padding(.horizontal, 16)
-        .frame(height: 42)
-        .glassCapsule()
-        .frame(maxWidth: .infinity)
-        .allowsHitTesting(false)
-      Text(state.preset.zoomLabel)
-        .font(.system(size: 17, weight: .bold))
-        .contentTransition(.numericText())
-        .frame(width: 58, height: 42)
-        .glassCapsule()
-        .allowsHitTesting(false)
-        .accessibilityLabel("ズーム \(state.preset.zoomLabel)")
-    }
-  }
-
+  /// 目の前の料理に近い写真を選ぶと、線・ズーム・ピントの位置がまとめて決まる。
   private var presetPicker: some View {
-    HStack(spacing: 0) {
+    HStack(spacing: 8) {
       ForEach(CompositionPreset.food) { preset in
         let isSelected = preset == state.preset
         Button {
           model.send(.presetSelected(preset.id))
         } label: {
-          Text(preset.name)
-            .font(.system(size: 15, weight: isSelected ? .bold : .medium))
-            .frame(maxWidth: .infinity)
-            .frame(height: 40)
-            .background {
-              if isSelected {
-                Capsule().fill(Theme.accent)
-                  .matchedGeometryEffect(id: "selection", in: selection)
+          VStack(spacing: 5) {
+            FillImage(image: preset.cover)
+              .frame(height: 46)
+              .clipShape(.rect(cornerRadius: 10))
+              .overlay {
+                RoundedRectangle(cornerRadius: 10)
+                  .strokeBorder(Theme.accent, lineWidth: isSelected ? 3 : 0)
               }
-            }
-            .contentShape(Capsule())
+            Text(preset.name)
+              .font(.system(size: 12, weight: isSelected ? .bold : .medium))
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
+          }
+          .opacity(isSelected ? 1 : 0.65)
+          .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
       }
     }
-    .padding(4)
-    .glassCapsule()
   }
 
   private var shutterRow: some View {
     ZStack {
-      HStack {
+      HStack(spacing: 4) {
         lastSavedButton
         Spacer()
-        Button {
-          showsTips = true
-        } label: {
-          Label("コツ", systemImage: "book")
-            .font(.system(size: 16, weight: .semibold))
-            .padding(.horizontal, 18)
-            .frame(height: 46)
-            .glassCapsule()
-        }
-        .buttonStyle(.plain)
+        sheetButton("作例", systemImage: "photo.on.rectangle") { showsExamples = true }
+        sheetButton("コツ", systemImage: "book") { showsTips = true }
       }
       shutterButton
     }
+  }
+
+  private func sheetButton(
+    _ title: String, systemImage: String, action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      VStack(spacing: 5) {
+        Image(systemName: systemImage)
+          .font(.system(size: 20))
+          .frame(height: 24)
+        Text(title).font(.system(size: 12, weight: .medium))
+      }
+      .frame(width: 54, height: 56)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(title)
   }
 
   @ViewBuilder private var lastSavedButton: some View {
@@ -218,10 +195,10 @@ struct CameraScreen: View {
         model.send(.lastSavedTapped)
       } label: {
         ShotImage(photo: shot.photo, maxPixel: 400)
-          .frame(width: 68, height: 68)
-          .clipShape(.rect(cornerRadius: 14))
+          .frame(width: 56, height: 56)
+          .clipShape(.rect(cornerRadius: 12))
           .overlay(
-            RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line.opacity(0.5)))
+            RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line.opacity(0.5)))
       }
       .buttonStyle(.plain)
       .accessibilityLabel("最後に保存した写真")
@@ -234,10 +211,10 @@ struct CameraScreen: View {
     } label: {
       ZStack {
         Circle().strokeBorder(Theme.line, lineWidth: 4)
-        Circle().fill(Theme.line).padding(8)
+        Circle().fill(Theme.line).padding(7)
           .scaleEffect(state.phase == .capturing ? 0.85 : 1)
       }
-      .frame(width: 84, height: 84)
+      .frame(width: 76, height: 76)
       .contentShape(Circle())
     }
     .buttonStyle(.plain)
@@ -261,4 +238,21 @@ private struct ViewfinderDrag {
   let isVertical: Bool
   /// 動かし始めたときの明るさ。
   let exposure: Double
+}
+
+/// タップしてピントを合わせた位置。
+private struct FocusMark: View {
+  @State private var isSettled = false
+
+  var body: some View {
+    RoundedRectangle(cornerRadius: 6)
+      .strokeBorder(Theme.line, lineWidth: 1.5)
+      .frame(width: 72, height: 72)
+      .shadow(color: .black.opacity(0.4), radius: 2)
+      .scaleEffect(isSettled ? 1 : 1.4)
+      .opacity(isSettled ? 0.8 : 0)
+      .onAppear { withAnimation(.easeOut(duration: 0.25)) { isSettled = true } }
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+  }
 }

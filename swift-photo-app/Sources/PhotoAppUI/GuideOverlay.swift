@@ -32,15 +32,6 @@ struct GuideOverlay: View {
 
   var body: some View {
     GuideDrawing(lineWidth: lineWidth) { guide.geometry(in: $0) }
-      // 下の操作ボタンと重ならないように、線を途中で消す。
-      .mask {
-        LinearGradient(
-          stops: [
-            .init(color: .black, location: Guide.fadeStart),
-            .init(color: .clear, location: Guide.fadeEnd),
-          ],
-          startPoint: .top, endPoint: .bottom)
-      }
   }
 }
 

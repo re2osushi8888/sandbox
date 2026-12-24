@@ -1,11 +1,14 @@
-/// 構図ごとの「良い設定」とアシスト線のセット。構図を増やすときはデータを足すだけでよい。
+/// 料理のタイプごとの「良い設定」とアシスト線のセット。増やすときはデータを足すだけでよい。
 public struct CompositionPreset: Identifiable, Equatable, Sendable {
   public enum ID: String, CaseIterable, Sendable {
-    case thirds, cCurve, triangle, centered
+    case cCurve, triangle, centered, thirds
   }
 
   public let id: ID
+  /// 選ぶときの名前。構図を知らなくても、目の前の料理から選べる言葉にする。
   public let name: String
+  /// 構図の正式な名前。作例やコツの中で紹介する。
+  public let technique: String
   public let guide: Guide
   /// 標準カメラアプリの表記での倍率（1.0 = メインカメラ）。
   public let zoom: Double
@@ -17,17 +20,21 @@ public struct CompositionPreset: Identifiable, Equatable, Sendable {
 }
 
 extension CompositionPreset {
-  /// 料理モードの構図。並び順がそのまま画面のタブと横スライドの順番になる。
-  public static let food: [CompositionPreset] = [thirds, cCurve, triangle, centered]
+  /// 料理モードの選択肢。並び順がそのまま画面の並びと横スライドの順番になる。
+  public static let food: [CompositionPreset] = [cCurve, triangle, centered, thirds]
 
-  public static let thirds = CompositionPreset(
-    id: .thirds, name: "三分割", guide: .thirds, zoom: 1, hint: "主役を赤い点に合わせて")
   public static let cCurve = CompositionPreset(
-    id: .cCurve, name: "C構図", guide: .cCurve, zoom: 2, hint: "お皿を「C」の線に沿わせて")
+    id: .cCurve, name: "丸いお皿", technique: "C構図", guide: .cCurve, zoom: 2,
+    hint: "お皿のふちを白い線に合わせる")
   public static let triangle = CompositionPreset(
-    id: .triangle, name: "三角構図", guide: .triangle, zoom: 2, hint: "3つの点に高さと品数をのせて")
+    id: .triangle, name: "高さ・品数", technique: "三角構図", guide: .triangle, zoom: 2,
+    hint: "高いものを上の点、ほかを下の点に")
   public static let centered = CompositionPreset(
-    id: .centered, name: "日の丸", guide: .centered, zoom: 2, hint: "お皿を円のまんなかに")
+    id: .centered, name: "真上から", technique: "日の丸構図", guide: .centered, zoom: 2,
+    hint: "真上から、お皿を円の中に入れる")
+  public static let thirds = CompositionPreset(
+    id: .thirds, name: "テーブル全体", technique: "三分割構図", guide: .thirds, zoom: 1,
+    hint: "主役の料理を赤い点に置く")
 
   public static func food(_ id: ID) -> CompositionPreset {
     food.first { $0.id == id } ?? cCurve

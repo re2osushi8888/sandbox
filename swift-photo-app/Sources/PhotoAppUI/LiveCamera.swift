@@ -58,6 +58,43 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
     #endif
   }
 
+  public func setFocus(_ focus: Focus) {
+    #if os(iOS)
+      queue.async {
+        guard let device = self.device, (try? device.lockForConfiguration()) != nil else { return }
+        defer { device.unlockForConfiguration() }
+        let focusMode: AVCaptureDevice.FocusMode =
+          focus.isChosen ? .autoFocus : .continuousAutoFocus
+        if device.isFocusPointOfInterestSupported, device.isFocusModeSupported(focusMode) {
+          device.focusPointOfInterest = focus.devicePoint
+          device.focusMode = focusMode
+        }
+        if device.isExposurePointOfInterestSupported,
+          device.isExposureModeSupported(.continuousAutoExposure)
+        {
+          device.exposurePointOfInterest = focus.devicePoint
+          device.exposureMode = .continuousAutoExposure
+        }
+        device.isSubjectAreaChangeMonitoringEnabled = focus.isChosen
+      }
+    #endif
+  }
+
+  public var sceneChanges: AsyncStream<Void> {
+    #if os(iOS)
+      AsyncStream { continuation in
+        let task = Task {
+          let changes = NotificationCenter.default.notifications(
+            named: AVCaptureDevice.subjectAreaDidChangeNotification)
+          for await _ in changes.map({ _ in () }) { continuation.yield() }
+        }
+        continuation.onTermination = { _ in task.cancel() }
+      }
+    #else
+      AsyncStream { $0.finish() }
+    #endif
+  }
+
   public func capture() async throws -> Data {
     try await withCheckedThrowingContinuation { continuation in
       queue.async {

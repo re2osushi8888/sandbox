@@ -8,8 +8,6 @@ import PhotoAppCore
 public final class CameraModel {
   public private(set) var state: CameraState
 
-  /// 画面の縦横比。見えていた範囲だけを写真に残すために使う。
-  @ObservationIgnored var screenAspect: CGFloat = 402.0 / 874
   @ObservationIgnored let camera: any CameraClient
   @ObservationIgnored private let savePhoto: @Sendable (Data) async throws -> Void
 
@@ -35,8 +33,13 @@ public final class CameraModel {
       camera.setZoom(display: zoom)
     case .setExposure(let value):
       camera.setExposure(value)
+    case .setFocus(let focus):
+      camera.setFocus(focus)
     case .startCamera:
-      Task { send(await startCamera()) }
+      Task {
+        send(await startCamera())
+        for await _ in camera.sceneChanges { send(.sceneChanged) }
+      }
     case .capture:
       Task { send(await capture()) }
     case .save(let photo):
@@ -58,10 +61,7 @@ public final class CameraModel {
 
   private func capture() async -> CameraEvent {
     do {
-      let photo = try await camera.capture()
-      let aspect = screenAspect
-      return .captured(
-        try await Task.detached { try PhotoCropper.crop(photo, aspect: aspect) }.value)
+      return .captured(try await camera.capture())
     } catch {
       return .captureFailed("撮影できませんでした。もう一度どうぞ")
     }
