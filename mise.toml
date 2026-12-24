@@ -1,0 +1,3 @@
+# lefthook（git hook 実行用）。git hook は PATH 上の lefthook を直接呼ぶため、リポジトリ直下にも置く。
+[tools]
+"go:github.com/evilmartians/lefthook/v2" = "2.3.3"

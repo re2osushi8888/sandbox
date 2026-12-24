@@ -1,0 +1,17 @@
+# git push 時に swift-photo-app の lint / build / test を実行する。
+# 有効化: mise run -C swift-photo-app hooks:install（または lefthook install をリポジトリ直下で実行）
+pre-push:
+  parallel: false
+  commands:
+    swift-photo-app-lint:
+      root: swift-photo-app/
+      glob: "swift-photo-app/**/*"
+      run: mise run lint
+    swift-photo-app-build:
+      root: swift-photo-app/
+      glob: "swift-photo-app/**/*"
+      run: mise run build
+    swift-photo-app-test:
+      root: swift-photo-app/
+      glob: "swift-photo-app/**/*"
+      run: mise run test
