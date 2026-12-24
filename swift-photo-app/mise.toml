@@ -1,0 +1,37 @@
+[tasks.lint]
+description = "swift-format でコードを検査する"
+run = "xcrun swift-format lint --strict --recursive Sources Tests Package.swift"
+
+[tasks.format]
+description = "swift-format でコードを整形する"
+run = "xcrun swift-format format --in-place --recursive Sources Tests Package.swift"
+
+[tasks.build]
+description = "デバッグビルドを行う"
+run = "swift build"
+
+[tasks.test]
+description = "ユニットテストを実行する"
+run = "swift test"
+
+[tasks.app]
+description = "PhotoApp.app をリリースビルドして組み立てる"
+run = "scripts/bundle.sh"
+
+[tasks.run]
+description = "PhotoApp.app を組み立てて起動する"
+depends = ["app"]
+run = "open build/PhotoApp.app"
+
+[tasks."hooks:install"]
+description = "lefthook の git hook（pre-push）をリポジトリに登録する"
+dir = "{{config_root}}/.."
+run = "lefthook install"
+
+[tasks.check]
+description = "lint・build・test をまとめて実行する"
+run = [
+    "mise run lint",
+    "mise run build",
+    "mise run test",
+]
