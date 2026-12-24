@@ -1,8 +1,8 @@
 /// 標準カメラアプリの表記での倍率（1.0 = メインカメラ）。
 public enum Zoom {
   static let range = 0.5...5.0
-  /// ボタンを押すたびに切り替える倍率。
-  static let steps = [1, 1.5, 2, 3]
+  /// ボタンで選べる倍率。標準カメラアプリと同じ並びにする。
+  public static let stops = [0.5, 1, 2, 5]
 
   /// 範囲内に収める。推奨の倍率の近くでは推奨に吸い付き、元に戻しやすくする。
   static func normalized(_ value: Double, recommended: Double) -> Double {
@@ -10,15 +10,20 @@ public enum Zoom {
     return min(max(value, range.lowerBound), range.upperBound)
   }
 
-  /// 今より大きい次の倍率。最後まで来たら最初に戻る。
-  static func next(after value: Double) -> Double {
-    steps.first { $0 > value + 0.05 } ?? steps[0]
+  /// 今の倍率を表示するボタン。1.5 倍のように間の倍率は、ひとつ下のボタンが受け持つ。
+  public static func activeStop(for value: Double) -> Double {
+    stops.last { $0 <= rounded(value) } ?? stops[0]
   }
 
-  public static func label(_ value: Double) -> String {
+  public static func label(_ value: Double) -> String { number(value) + "×" }
+
+  public static func number(_ value: Double) -> String {
     let tenths = Int((value * 10).rounded())
-    return tenths % 10 == 0 ? "\(tenths / 10)×" : "\(tenths / 10).\(tenths % 10)×"
+    return tenths % 10 == 0 ? "\(tenths / 10)" : "\(tenths / 10).\(tenths % 10)"
   }
+
+  /// 表示に使う 0.1 刻みの倍率。
+  private static func rounded(_ value: Double) -> Double { (value * 10).rounded() / 10 }
 }
 
 /// 「見た目の倍率」を AVCaptureDevice の videoZoomFactor に変換する。

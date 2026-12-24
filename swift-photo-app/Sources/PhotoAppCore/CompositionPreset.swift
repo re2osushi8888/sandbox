@@ -31,7 +31,7 @@ extension CompositionPreset {
     id: .centered, name: "真上から", technique: "日の丸構図", guide: .centered, zoom: 1.5,
     hint: "真上から、お皿を点線の円に入れる")
   public static let drink = CompositionPreset(
-    id: .drink, name: "ドリンク", technique: "余白構図", guide: .drink, zoom: 1.5,
+    id: .drink, name: "ドリンク", technique: "余白構図", guide: .drink, zoom: 2,
     hint: "グラスを点線に合わせて、上をあける")
   public static let long = CompositionPreset(
     id: .long, name: "長いもの", technique: "対角線構図", guide: .diagonal, zoom: 1.5,

@@ -60,7 +60,7 @@ public enum CameraEvent: Equatable, Sendable {
   case presetSelected(CompositionPreset.ID)
   case slid(SlideDirection)
   case zoomChanged(Double)
-  case zoomStepTapped
+  case zoomSelected(Double)
   case exposureChanged(Double)
   case focusTapped(CGPoint)
   /// 写している場所が大きく変わった。
@@ -126,8 +126,8 @@ public func reduce(
     return zoom(
       to: Zoom.normalized(value, recommended: state.preset.zoom), in: state, smoothly: false)
 
-  case (.ready, .zoomStepTapped):
-    return zoom(to: Zoom.next(after: state.zoom), in: state)
+  case (.ready, .zoomSelected(let value)):
+    return zoom(to: value, in: state)
 
   case (.ready, .exposureChanged(let value)):
     next.exposure = Exposure.normalized(value)

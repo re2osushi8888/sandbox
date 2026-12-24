@@ -19,10 +19,13 @@ struct CameraScreen: View {
     } photo: {
       viewfinder
       // 操作する指の近くで読めるように、ダイヤルのすぐ上に出す。
-      hint
-        .padding(.horizontal, 14)
-        .padding(.bottom, 10)
-        .frame(maxHeight: .infinity, alignment: .bottom)
+      VStack(spacing: 2) {
+        hint
+        zoomButtons
+      }
+      .padding(.horizontal, 14)
+      .padding(.bottom, 6)
+      .frame(maxHeight: .infinity, alignment: .bottom)
       message
     } bottom: {
       VStack(spacing: 8) {
@@ -137,39 +140,44 @@ struct CameraScreen: View {
   }
 
   private var hint: some View {
-    HStack(spacing: 8) {
-      Text(state.notice ?? state.preset.hint)
-        .font(.system(size: 15, weight: .semibold))
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .padding(.horizontal, 16)
-        .frame(height: 36)
-        .glassCapsule()
-        .allowsHitTesting(false)
-      zoomButton
-    }
+    Text(state.notice ?? state.preset.hint)
+      .font(.system(size: 15, weight: .semibold))
+      .lineLimit(1)
+      .minimumScaleFactor(0.8)
+      .padding(.horizontal, 16)
+      .frame(height: 36)
+      .glassCapsule()
+      .allowsHitTesting(false)
   }
 
-  /// 今の倍率。推奨から変えている間は黄色にする。
-  private var zoomButton: some View {
-    let label = Zoom.label(state.zoom)
+  private var zoomButtons: some View {
+    let active = Zoom.activeStop(for: state.zoom)
+    return HStack(spacing: 0) {
+      ForEach(Zoom.stops, id: \.self) { stop in
+        zoomButton(stop, isActive: stop == active)
+      }
+    }
+    .padding(.horizontal, 4)
+    .background { Color.clear.frame(height: 36).glassCapsule() }
+    .sensoryFeedback(.selection, trigger: active)
+  }
+
+  /// 選ばれているボタンには、ピンチや構図で変わった今の倍率を出す。
+  private func zoomButton(_ stop: Double, isActive: Bool) -> some View {
+    let value = isActive ? state.zoom : stop
     return Button {
-      model.send(.zoomStepTapped)
+      model.send(.zoomSelected(stop))
     } label: {
-      Text(label)
-        .font(.system(size: 14, weight: .bold).monospacedDigit())
-        .foregroundStyle(
-          label == Zoom.label(state.preset.zoom) ? Theme.line : Theme.accent
-        )
+      Text(isActive ? Zoom.label(value) : Zoom.number(value))
+        .font(.system(size: isActive ? 14 : 13, weight: .bold).monospacedDigit())
+        .foregroundStyle(isActive ? Theme.accent : Theme.line)
         .fixedSize()
-        .frame(width: 52, height: 36)
-        .glassCapsule()
-        .frame(height: 44)
+        .frame(width: 48, height: 44)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .sensoryFeedback(.selection, trigger: state.zoom == state.preset.zoom)
-    .accessibilityLabel("倍率 \(label)")
+    .accessibilityLabel("倍率 \(Zoom.label(value))")
+    .accessibilityAddTraits(isActive ? .isSelected : [])
   }
 
   /// カメラを使えないときの案内。

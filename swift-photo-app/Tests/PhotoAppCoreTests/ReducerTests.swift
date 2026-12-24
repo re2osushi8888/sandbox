@@ -109,11 +109,16 @@ struct ReducerTests {
     #expect(result.state.zoom == CompositionPreset.cCurve.zoom)
   }
 
-  @Test("倍率ボタンは順に切り替わり、最後から最初に戻る")
-  func zoomSteps() {
-    let result = run(
-      Array(repeating: .zoomStepTapped, count: 4), from: CameraState(phase: .ready))
-    #expect(result.effects == [.setZoom(2), .setZoom(3), .setZoom(1), .setZoom(1.5)])
+  @Test("間の倍率はひとつ下のボタンに表示し、押すとそのボタンの倍率になる")
+  func zoomButtons() {
+    #expect(Zoom.activeStop(for: 1.5) == 1)
+    #expect(Zoom.activeStop(for: 0.7) == 0.5)
+    #expect(Zoom.activeStop(for: 1.98) == 2)
+    #expect(Zoom.label(1.98) == "2×")
+    #expect(Zoom.label(1.5) == "1.5×")
+
+    let result = run([.zoomSelected(1), .zoomSelected(5)], from: CameraState(phase: .ready))
+    #expect(result.effects == [.setZoom(1), .setZoom(5)])
   }
 
   @Test("倍率は範囲内に収まり、撮影中は変わらない")
