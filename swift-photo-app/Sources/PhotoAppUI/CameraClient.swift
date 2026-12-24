@@ -19,7 +19,7 @@ public protocol CameraClient: Sendable {
   var sceneChanges: AsyncStream<Void> { get }
   /// 背景に敷く、ぼかした映像。
   var backdrops: AsyncStream<Backdrop> { get }
-  /// 縦 4:3 の写真を撮る。プレビューに見えている範囲と一致する。
+  /// 縦 3:4 の写真を撮る。プレビューの枠に合わせた切り抜きは呼び出し側で行う。
   func capture() async throws -> Data
   @MainActor func makePreview() -> AnyView
 }

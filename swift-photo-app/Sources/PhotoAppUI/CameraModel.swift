@@ -65,7 +65,9 @@ public final class CameraModel {
 
   private func capture() async -> CameraEvent {
     do {
-      return .captured(try await camera.capture())
+      let photo = try await camera.capture()
+      return .captured(
+        try await Task.detached { try PhotoCropper.crop(photo, aspect: PhotoFrame.aspect) }.value)
     } catch {
       return .captureFailed("撮影できませんでした。もう一度どうぞ")
     }

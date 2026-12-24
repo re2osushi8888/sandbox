@@ -1,0 +1,61 @@
+import PhotoAppCore
+import SwiftUI
+
+/// 料理のタイプを横にスワイプして選ぶダイヤル。中央に来たものが選ばれる。
+/// 並びはデータから作るので、増えても場所は変わらない。
+struct PresetDial: View {
+  let selected: CompositionPreset
+  let select: (CompositionPreset.ID) -> Void
+
+  @State private var centered: CompositionPreset.ID?
+  private let itemWidth: CGFloat = 126
+
+  var body: some View {
+    GeometryReader { proxy in
+      ScrollView(.horizontal) {
+        HStack(spacing: 6) {
+          ForEach(CompositionPreset.food) { preset in
+            Button {
+              select(preset.id)
+            } label: {
+              chip(preset)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(preset == selected ? .isSelected : [])
+          }
+        }
+        .scrollTargetLayout()
+      }
+      .scrollIndicators(.hidden)
+      .scrollTargetBehavior(.viewAligned)
+      .contentMargins(.horizontal, max(0, (proxy.size.width - itemWidth) / 2), for: .scrollContent)
+      .scrollPosition(id: $centered, anchor: .center)
+    }
+    .frame(height: 38)
+    .onAppear { centered = selected.id }
+    .onChange(of: centered) { _, id in
+      if let id, id != selected.id { select(id) }
+    }
+    .onChange(of: selected.id) { _, id in
+      if id != centered { withAnimation(.snappy) { centered = id } }
+    }
+  }
+
+  private func chip(_ preset: CompositionPreset) -> some View {
+    let isSelected = preset == selected
+    return HStack(spacing: 7) {
+      FillImage(image: preset.cover)
+        .frame(width: 28, height: 28)
+        .clipShape(Circle())
+      Text(preset.name)
+        .font(.system(size: 13, weight: isSelected ? .bold : .medium))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
+    .foregroundStyle(isSelected ? Theme.ink : Theme.line)
+    .padding(.horizontal, 5)
+    .frame(width: itemWidth, height: 38)
+    .background(isSelected ? Theme.accent : Theme.night.opacity(0.35), in: Capsule())
+    .contentShape(Capsule())
+  }
+}

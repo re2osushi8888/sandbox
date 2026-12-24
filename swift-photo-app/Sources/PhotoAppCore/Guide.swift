@@ -1,8 +1,14 @@
 import CoreGraphics
 
+/// 写真の枠。縦 9:16 で、センサーが写す 3:4 の左右を同じだけ切り落とした範囲。
+public enum PhotoFrame {
+  public static let aspect: CGFloat = 9.0 / 16
+  static let sensorAspect: CGFloat = 3.0 / 4
+}
+
 /// 写真に重ねるアシスト線の種類。
 public enum Guide: Equatable, Sendable {
-  case thirds, cCurve, triangle, centered
+  case thirds, cCurve, triangle, centered, drink, diagonal, closeup
 }
 
 extension Guide {
@@ -10,10 +16,11 @@ extension Guide {
   public var subject: CGPoint {
     switch self {
     case .thirds: CGPoint(x: 2.0 / 3, y: 2.0 / 3)
-    case .cCurve: CGPoint(x: 0.68, y: 0.5)
+    case .cCurve: CGPoint(x: 0.68, y: 0.52)
     // 頂点は背景にかかりやすいので、三角形の中ほどにする。
     case .triangle: CGPoint(x: 0.5, y: 0.55)
-    case .centered: CGPoint(x: 0.5, y: 0.5)
+    case .drink: CGPoint(x: 0.5, y: 0.6)
+    case .centered, .diagonal, .closeup: CGPoint(x: 0.5, y: 0.52)
     }
   }
 
@@ -42,7 +49,7 @@ extension Guide {
 
     case .cCurve:
       // 右側が開いた楕円の弧。上の端から左を通って下の端まで描く。
-      let center = point(0.6, 0.5)
+      let center = point(0.6, 0.52)
       let radiusX = 0.55 * size.width
       let radiusY = 0.5 * size.width
       let start = -0.40 * Double.pi
@@ -56,11 +63,26 @@ extension Guide {
       }
 
     case .triangle:
-      path.addLines(between: [point(0.5, 0.15), point(0.13, 0.8), point(0.87, 0.8)])
+      path.addLines(between: [point(0.5, 0.25), point(0.1, 0.74), point(0.9, 0.74)])
       path.closeSubpath()
 
     case .centered:
-      path.addCircle(center: point(subject.x, subject.y), radius: 0.4 * size.width)
+      path.addCircle(center: point(subject.x, subject.y), radius: 0.42 * size.width)
+
+    case .drink:
+      path.addTiltedBox(
+        center: point(subject.x, subject.y),
+        size: CGSize(width: 0.44 * size.width, height: 0.72 * size.width), degrees: 0)
+
+    case .diagonal:
+      path.addTiltedBox(
+        center: point(subject.x, subject.y),
+        size: CGSize(width: 1.05 * size.width, height: 0.42 * size.width), degrees: -50)
+
+    case .closeup:
+      path.addTiltedBox(
+        center: point(subject.x, subject.y),
+        size: CGSize(width: 0.8 * size.width, height: 1.1 * size.width), degrees: 0)
     }
     return path
   }
@@ -71,5 +93,15 @@ extension CGMutablePath {
     addEllipse(
       in: CGRect(x: center.x, y: center.y, width: 0, height: 0)
         .insetBy(dx: -radius, dy: -radius))
+  }
+
+  /// 角を丸めた長方形を、時計回りに傾けて加える。
+  func addTiltedBox(center: CGPoint, size: CGSize, degrees: CGFloat) {
+    let radius = min(size.width, size.height) * 0.2
+    addRoundedRect(
+      in: CGRect(origin: .zero, size: size).offsetBy(dx: -size.width / 2, dy: -size.height / 2),
+      cornerWidth: radius, cornerHeight: radius,
+      transform: CGAffineTransform(translationX: center.x, y: center.y)
+        .rotated(by: degrees * .pi / 180))
   }
 }

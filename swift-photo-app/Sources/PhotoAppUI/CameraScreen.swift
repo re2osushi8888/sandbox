@@ -18,9 +18,9 @@ struct CameraScreen: View {
       viewfinder
       message
     } bottom: {
-      VStack(spacing: 18) {
-        presetPicker
-        shutterRow
+      VStack(spacing: 8) {
+        PresetDial(selected: state.preset) { model.send(.presetSelected($0)) }
+        shutterRow.padding(.horizontal, 20)
       }
     } background: {
       LiveBackdrop(model: model)
@@ -97,18 +97,21 @@ struct CameraScreen: View {
   }
 
   private var topBar: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: 10) {
       Text(state.notice ?? state.preset.hint)
-        .font(.system(size: 17, weight: .semibold))
+        .font(.system(size: 15, weight: .semibold))
         .lineLimit(1)
         .minimumScaleFactor(0.8)
-      Spacer(minLength: 0)
       Text(state.preset.zoomLabel)
-        .font(.system(size: 15, weight: .bold))
+        .font(.system(size: 13, weight: .bold))
         .contentTransition(.numericText())
-        .opacity(0.7)
+        .opacity(0.75)
         .accessibilityLabel("ズーム \(state.preset.zoomLabel)")
     }
+    .padding(.horizontal, 16)
+    .frame(height: 36)
+    .glassCapsule()
+    .allowsHitTesting(false)
   }
 
   /// カメラを使えないときの案内。
@@ -129,37 +132,6 @@ struct CameraScreen: View {
       Text(text).font(.system(size: 18, weight: .semibold))
     default:
       EmptyView()
-    }
-  }
-
-  /// 目の前の料理に近い写真を選ぶと、線・ズーム・ピントの位置がまとめて決まる。
-  private var presetPicker: some View {
-    HStack(spacing: 8) {
-      ForEach(CompositionPreset.food) { preset in
-        let isSelected = preset == state.preset
-        Button {
-          model.send(.presetSelected(preset.id))
-        } label: {
-          VStack(spacing: 5) {
-            FillImage(image: preset.cover)
-              .frame(height: 46)
-              .clipShape(.rect(cornerRadius: 10))
-              .overlay {
-                RoundedRectangle(cornerRadius: 10)
-                  .strokeBorder(Theme.accent, lineWidth: isSelected ? 3 : 0)
-              }
-            Text(preset.name)
-              .font(.system(size: 12, weight: isSelected ? .bold : .medium))
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-          }
-          .shadow(color: .black.opacity(0.35), radius: 3)
-          .opacity(isSelected ? 1 : 0.8)
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-      }
     }
   }
 
@@ -221,7 +193,7 @@ struct CameraScreen: View {
         Circle().fill(Theme.line).padding(7)
           .scaleEffect(state.phase == .capturing ? 0.85 : 1)
       }
-      .frame(width: 76, height: 76)
+      .frame(width: 70, height: 70)
       .contentShape(Circle())
     }
     .buttonStyle(.plain)

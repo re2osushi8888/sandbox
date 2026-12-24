@@ -10,15 +10,18 @@ struct ReviewScreen: View {
   var body: some View {
     PhotoFrameLayout {
       ZStack {
-        Text("\(shot.preset.name)・\(shot.preset.zoomLabel)")
-          .font(.system(size: 16, weight: .semibold))
+        Text(title)
+          .font(.system(size: 15, weight: .semibold))
+          .padding(.horizontal, 16)
+          .frame(height: 36)
+          .glassCapsule()
         Button {
           send(.reviewClosed)
         } label: {
           Image(systemName: "xmark")
             .font(.system(size: 17, weight: .semibold))
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
+            .frame(width: 42, height: 42)
+            .glassCapsule()
         }
         .accessibilityLabel("閉じる")
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -27,24 +30,27 @@ struct ReviewScreen: View {
       ShotImage(photo: shot.photo, maxPixel: 1800)
       GuideOverlay(guide: shot.preset.guide, lineWidth: 2)
     } bottom: {
-      VStack(spacing: 6) {
+      VStack(spacing: 4) {
         Button(saveTitle) { send(.saveTapped) }
           .buttonStyle(PrimaryButtonStyle())
           .disabled(status == .saving || status == .saved)
           .opacity(status == .saved ? 0.55 : 1)
-        if case .failed(let message) = status {
-          Text(message).font(.system(size: 14))
-        }
         Button("もう一枚撮る") { send(.reviewClosed) }
           .font(.system(size: 17, weight: .medium))
           .frame(height: 48)
       }
+      .padding(.horizontal, 20)
     } background: {
       PhotoBackdrop(photo: shot.photo)
     }
     .buttonStyle(.plain)
     .disabled(status == .saving)
     .sensoryFeedback(.success, trigger: status) { _, new in new == .saved }
+  }
+
+  private var title: String {
+    if case .failed(let message) = status { return message }
+    return "\(shot.preset.name)・\(shot.preset.zoomLabel)"
   }
 
   private var saveTitle: String {

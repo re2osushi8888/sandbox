@@ -1,7 +1,7 @@
 /// 料理のタイプごとの「良い設定」とアシスト線のセット。増やすときはデータを足すだけでよい。
 public struct CompositionPreset: Identifiable, Equatable, Sendable {
   public enum ID: String, CaseIterable, Sendable {
-    case cCurve, triangle, centered, thirds
+    case cCurve, triangle, centered, drink, long, closeup, thirds
   }
 
   public let id: ID
@@ -21,17 +21,28 @@ public struct CompositionPreset: Identifiable, Equatable, Sendable {
 
 extension CompositionPreset {
   /// 料理モードの選択肢。並び順がそのまま画面の並びと横スライドの順番になる。
-  public static let food: [CompositionPreset] = [cCurve, triangle, centered, thirds]
+  public static let food: [CompositionPreset] = [
+    cCurve, triangle, centered, drink, long, closeup, thirds,
+  ]
 
   public static let cCurve = CompositionPreset(
-    id: .cCurve, name: "丸いお皿", technique: "C構図", guide: .cCurve, zoom: 2,
+    id: .cCurve, name: "丸いお皿", technique: "C構図", guide: .cCurve, zoom: 1.5,
     hint: "お皿のふちを点線に合わせる")
   public static let triangle = CompositionPreset(
-    id: .triangle, name: "高さ・品数", technique: "三角構図", guide: .triangle, zoom: 2,
+    id: .triangle, name: "高さ・品数", technique: "三角構図", guide: .triangle, zoom: 1.5,
     hint: "いちばん高いものを三角のてっぺんに")
   public static let centered = CompositionPreset(
-    id: .centered, name: "真上から", technique: "日の丸構図", guide: .centered, zoom: 2,
+    id: .centered, name: "真上から", technique: "日の丸構図", guide: .centered, zoom: 1.5,
     hint: "真上から、お皿を点線の円に入れる")
+  public static let drink = CompositionPreset(
+    id: .drink, name: "ドリンク", technique: "余白構図", guide: .drink, zoom: 1.5,
+    hint: "グラスを点線に合わせて、上をあける")
+  public static let long = CompositionPreset(
+    id: .long, name: "長いもの", technique: "対角線構図", guide: .diagonal, zoom: 1.5,
+    hint: "長い料理を点線に沿って斜めに置く")
+  public static let closeup = CompositionPreset(
+    id: .closeup, name: "アップ", technique: "クローズアップ", guide: .closeup, zoom: 2,
+    hint: "点線からはみ出すまで近づく")
   public static let thirds = CompositionPreset(
     id: .thirds, name: "テーブル全体", technique: "三分割構図", guide: .thirds, zoom: 1,
     hint: "主役の料理を点線の円に入れる")

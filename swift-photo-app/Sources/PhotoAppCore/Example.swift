@@ -7,6 +7,8 @@ public struct Example: Identifiable, Equatable, Sendable {
     case circle(center: CGPoint, radius: CGFloat)
     case curve(center: CGPoint, radius: CGFloat, opensLeft: Bool)
     case triangle(CGPoint, CGPoint, CGPoint)
+    /// 傾けた長方形。大きさは幅も高さも写真の幅に対する比。
+    case box(center: CGPoint, size: CGSize, degrees: CGFloat)
   }
 
   public let id: String
@@ -35,6 +37,12 @@ extension Example.Mark {
     case .triangle(let top, let left, let right):
       path.addLines(between: [top, left, right].map(scaled))
       path.closeSubpath()
+
+    case .box(let center, let box, let degrees):
+      path.addTiltedBox(
+        center: scaled(center),
+        size: CGSize(width: box.width * size.width, height: box.height * size.width),
+        degrees: degrees)
     }
     return path
   }
@@ -95,6 +103,52 @@ extension CompositionPreset {
           id: "triangle-cake", caption: "飾りの花を結ぶと三角になる",
           mark: .triangle(
             CGPoint(x: 0.37, y: 0.19), CGPoint(x: 0.17, y: 0.82), CGPoint(x: 0.84, y: 0.8))),
+      ]
+    case .drink:
+      [
+        Example(
+          id: "drink-berry", caption: "背景をぼかして、グラスを大きく",
+          mark: .box(
+            center: CGPoint(x: 0.51, y: 0.62), size: CGSize(width: 0.68, height: 0.9), degrees: 17)),
+        Example(
+          id: "drink-green", caption: "少し上から、泡と飾りを見せる",
+          mark: .box(
+            center: CGPoint(x: 0.485, y: 0.61), size: CGSize(width: 0.7, height: 0.95), degrees: 0)),
+        Example(
+          id: "drink-latte", caption: "上をあけると、カフェの空気が写る",
+          mark: .box(
+            center: CGPoint(x: 0.7, y: 0.7), size: CGSize(width: 0.58, height: 0.6), degrees: 0)),
+      ]
+    case .long:
+      [
+        Example(
+          id: "long-brownie", caption: "四角いお菓子は、角を手前に向ける",
+          mark: .box(
+            center: CGPoint(x: 0.5, y: 0.47), size: CGSize(width: 1.15, height: 0.55), degrees: -33)
+        ),
+        Example(
+          id: "long-cookies", caption: "重ねて斜めに並べると動きが出る",
+          mark: .box(
+            center: CGPoint(x: 0.55, y: 0.57), size: CGSize(width: 1.1, height: 0.55), degrees: 38)),
+        Example(
+          id: "long-loaf", caption: "ほんの少し斜めにするだけでもいい",
+          mark: .box(
+            center: CGPoint(x: 0.5, y: 0.68), size: CGSize(width: 1.0, height: 0.44), degrees: -12)),
+      ]
+    case .closeup:
+      [
+        Example(
+          id: "closeup-cupcake", caption: "つやと質感が主役。全部写さなくていい",
+          mark: .box(
+            center: CGPoint(x: 0.5, y: 0.5), size: CGSize(width: 0.8, height: 1.1), degrees: 0)),
+        Example(
+          id: "closeup-cookies", caption: "断面を見せると、おいしさが伝わる",
+          mark: .box(
+            center: CGPoint(x: 0.5, y: 0.5), size: CGSize(width: 0.8, height: 1.1), degrees: 0)),
+        Example(
+          id: "closeup-ramen", caption: "いちばん食べたいところに寄る",
+          mark: .box(
+            center: CGPoint(x: 0.5, y: 0.5), size: CGSize(width: 0.8, height: 1.1), degrees: 0)),
       ]
     case .centered:
       [
