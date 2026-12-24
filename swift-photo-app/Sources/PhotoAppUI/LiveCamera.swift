@@ -7,10 +7,20 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
   private let session = AVCaptureSession()
   private let output = AVCapturePhotoOutput()
   private let queue = DispatchQueue(label: "PhotoApp.camera")
+  private let frames = AVCaptureVideoDataOutput()
+  private let framesQueue = DispatchQueue(label: "PhotoApp.frames", qos: .utility)
+  private let backdropMaker: BackdropMaker
+  public let backdrops: AsyncStream<Backdrop>
   private var device: AVCaptureDevice?
   private var receivers: [Int64: PhotoReceiver] = [:]
 
-  public init() {}
+  public init() {
+    // 描画が追いつかないときは古いコマを捨て、最新の1枚だけを残す。
+    let (stream, continuation) = AsyncStream.makeStream(
+      of: Backdrop.self, bufferingPolicy: .bufferingNewest(1))
+    backdrops = stream
+    backdropMaker = BackdropMaker { continuation.yield($0) }
+  }
 
   public func start() async throws(CameraError) {
     guard await AVCaptureDevice.requestAccess(for: .video) else { throw .denied }
@@ -151,6 +161,13 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
     {
       connection.videoRotationAngle = 90
     }
+
+    // 背景は飾りなので、使えない機種では敷かずに撮影だけ続ける。
+    if session.canAddOutput(frames) {
+      frames.alwaysDiscardsLateVideoFrames = true
+      frames.setSampleBufferDelegate(backdropMaker, queue: framesQueue)
+      session.addOutput(frames)
+    }
     device = camera
   }
 
@@ -165,6 +182,32 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
     #else
       return AVCaptureDevice.default(for: .video)
     #endif
+  }
+}
+
+/// 映像から背景用のコマを作る。`last` は映像を受け取るキューの上だけで触る。
+private final class BackdropMaker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
+  @unchecked Sendable
+{
+  private let interval = 1.0 / 15
+  private let yield: @Sendable (Backdrop) -> Void
+  private var last = 0.0
+
+  init(yield: @escaping @Sendable (Backdrop) -> Void) {
+    self.yield = yield
+  }
+
+  func captureOutput(
+    _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
+    from connection: AVCaptureConnection
+  ) {
+    let time = sampleBuffer.presentationTimeStamp.seconds
+    guard abs(time - last) >= interval, let buffer = sampleBuffer.imageBuffer else { return }
+    last = time
+    // 映像はセンサーの横向きのまま届くので、縦向きに直す。
+    if let backdrop = Backdrop(CIImage(cvPixelBuffer: buffer).oriented(.right)) {
+      yield(backdrop)
+    }
   }
 }
 

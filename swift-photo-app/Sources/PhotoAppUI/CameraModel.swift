@@ -7,6 +7,7 @@ import PhotoAppCore
 @Observable
 public final class CameraModel {
   public private(set) var state: CameraState
+  private(set) var backdrop: Backdrop?
 
   @ObservationIgnored let camera: any CameraClient
   @ObservationIgnored private let savePhoto: @Sendable (Data) async throws -> Void
@@ -39,6 +40,9 @@ public final class CameraModel {
       Task {
         send(await startCamera())
         for await _ in camera.sceneChanges { send(.sceneChanged) }
+      }
+      Task {
+        for await backdrop in camera.backdrops { self.backdrop = backdrop }
       }
     case .capture:
       Task { send(await capture()) }

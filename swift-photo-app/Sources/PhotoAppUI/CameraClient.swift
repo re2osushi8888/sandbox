@@ -17,6 +17,8 @@ public protocol CameraClient: Sendable {
   func setFocus(_ focus: Focus)
   /// ピントを選んだあとに、写している場所が大きく変わると知らせる。
   var sceneChanges: AsyncStream<Void> { get }
+  /// 背景に敷く、ぼかした映像。
+  var backdrops: AsyncStream<Backdrop> { get }
   /// 縦 4:3 の写真を撮る。プレビューに見えている範囲と一致する。
   func capture() async throws -> Data
   @MainActor func makePreview() -> AnyView
@@ -31,6 +33,15 @@ public struct DemoCamera: CameraClient {
   public func setExposure(_ value: Double) {}
   public func setFocus(_ focus: Focus) {}
   public var sceneChanges: AsyncStream<Void> { AsyncStream { $0.finish() } }
+
+  public var backdrops: AsyncStream<Backdrop> {
+    AsyncStream { continuation in
+      if let backdrop = BundledPhotos.data("center-salad").flatMap(Backdrop.init(photo:)) {
+        continuation.yield(backdrop)
+      }
+      continuation.finish()
+    }
+  }
 
   public func capture() async throws -> Data {
     guard let photo = BundledPhotos.data("center-salad") else {

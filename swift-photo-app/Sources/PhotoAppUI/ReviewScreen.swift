@@ -39,6 +39,8 @@ struct ReviewScreen: View {
           .font(.system(size: 17, weight: .medium))
           .frame(height: 48)
       }
+    } background: {
+      PhotoBackdrop(photo: shot.photo)
     }
     .buttonStyle(.plain)
     .disabled(status == .saving)

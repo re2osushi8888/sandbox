@@ -22,6 +22,8 @@ struct CameraScreen: View {
         presetPicker
         shutterRow
       }
+    } background: {
+      LiveBackdrop(model: model)
     }
     .animation(.snappy(duration: 0.3), value: state.preset)
     .sensoryFeedback(.selection, trigger: state.preset)
@@ -151,7 +153,8 @@ struct CameraScreen: View {
               .lineLimit(1)
               .minimumScaleFactor(0.8)
           }
-          .opacity(isSelected ? 1 : 0.65)
+          .shadow(color: .black.opacity(0.35), radius: 3)
+          .opacity(isSelected ? 1 : 0.8)
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -162,11 +165,15 @@ struct CameraScreen: View {
 
   private var shutterRow: some View {
     ZStack {
-      HStack(spacing: 4) {
+      HStack {
         lastSavedButton
         Spacer()
-        sheetButton("作例", systemImage: "photo.on.rectangle") { showsExamples = true }
-        sheetButton("コツ", systemImage: "book") { showsTips = true }
+        HStack(spacing: 0) {
+          sheetButton("作例", systemImage: "photo.on.rectangle") { showsExamples = true }
+          sheetButton("コツ", systemImage: "book") { showsTips = true }
+        }
+        .padding(.horizontal, 6)
+        .glassCapsule()
       }
       shutterButton
     }
