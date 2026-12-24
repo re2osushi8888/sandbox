@@ -1,5 +1,8 @@
 # git push 時に swift-photo-app の lint / build / test を実行する。
 # 有効化: mise run -C swift-photo-app hooks:install（または lefthook install をリポジトリ直下で実行）
+# 既定の glob では `**/` が1階層以上を必須とし、直下の Package.swift などが対象から漏れる。
+glob_matcher: doublestar
+
 pre-push:
   parallel: false
   commands:
