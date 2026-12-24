@@ -41,7 +41,7 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
     if let failure { throw failure }
   }
 
-  public func setZoom(display: Double) {
+  public func setZoom(display: Double, smoothly: Bool) {
     #if os(iOS)
       queue.async {
         guard let device = self.device, (try? device.lockForConfiguration()) != nil else { return }
@@ -51,7 +51,11 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
           displayMultiplier: Double(device.displayVideoZoomFactorMultiplier),
           supported: Double(
             device.minAvailableVideoZoomFactor)...Double(device.maxAvailableVideoZoomFactor))
-        device.ramp(toVideoZoomFactor: factor, withRate: 8)
+        if smoothly {
+          device.ramp(toVideoZoomFactor: factor, withRate: 8)
+        } else {
+          device.videoZoomFactor = factor
+        }
       }
     #endif
   }

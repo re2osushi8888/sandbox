@@ -6,7 +6,7 @@ import Testing
 @Suite("状態遷移")
 struct ReducerTests {
   private let photo = Data([1, 2, 3])
-  private var shot: Shot { Shot(photo: photo, preset: .cCurve) }
+  private var shot: Shot { Shot(photo: photo, preset: .cCurve, zoom: 1.5) }
 
   /// 構図を選んだときに送られる、ズームと自動ピントの設定。
   private func aim(_ preset: CompositionPreset) -> [CameraEffect] {
@@ -88,6 +88,39 @@ struct ReducerTests {
     let result = run([.presetSelected(.thirds)], from: CameraState(phase: .ready))
     #expect(result.state.preset == .thirds)
     #expect(result.effects == aim(.thirds))
+  }
+
+  @Test("変えた倍率は次の写真でも残り、構図を変えると推奨に戻る")
+  func zoomResetsWithPreset() {
+    let zoomed = run(
+      [.zoomChanged(2.4), .shutterTapped, .captured(photo), .reviewClosed],
+      from: CameraState(phase: .ready))
+    #expect(zoomed.state.zoom == 2.4)
+    #expect(zoomed.effects == [.setZoom(2.4, smoothly: false), .capture])
+
+    let moved = run([.slid(.next)], from: zoomed.state)
+    #expect(moved.state.zoom == CompositionPreset.triangle.zoom)
+    #expect(moved.effects == aim(.triangle))
+  }
+
+  @Test("選択中の構図をもう一度選ぶと、推奨の倍率に戻る")
+  func reselectingRestoresZoom() {
+    let result = run([.zoomChanged(3), .presetSelected(.cCurve)], from: CameraState(phase: .ready))
+    #expect(result.state.zoom == CompositionPreset.cCurve.zoom)
+  }
+
+  @Test("倍率ボタンは順に切り替わり、最後から最初に戻る")
+  func zoomSteps() {
+    let result = run(
+      Array(repeating: .zoomStepTapped, count: 4), from: CameraState(phase: .ready))
+    #expect(result.effects == [.setZoom(2), .setZoom(3), .setZoom(1), .setZoom(1.5)])
+  }
+
+  @Test("倍率は範囲内に収まり、撮影中は変わらない")
+  func zoomLimits() {
+    #expect(run([.zoomChanged(40)], from: CameraState(phase: .ready)).state.zoom == 5)
+    #expect(run([.zoomChanged(0.1)], from: CameraState(phase: .ready)).state.zoom == 0.5)
+    #expect(run([.zoomChanged(3)], from: CameraState(phase: .capturing)).effects.isEmpty)
   }
 
   @Test("起動中に選んだ構図の倍率は、カメラの準備ができてから反映する")

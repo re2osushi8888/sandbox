@@ -6,7 +6,9 @@ struct CameraScreen: View {
   @State private var showsTips = false
   @State private var showsExamples = false
   @State private var drag: ViewfinderDrag?
+  @State private var pinch: ViewfinderPinch?
   @GestureState private var isDragging = false
+  @GestureState private var isPinching = false
   @Environment(\.openURL) private var openURL
 
   private var state: CameraState { model.state }
@@ -19,7 +21,7 @@ struct CameraScreen: View {
       // 操作する指の近くで読めるように、ダイヤルのすぐ上に出す。
       hint
         .padding(.horizontal, 14)
-        .padding(.bottom, 14)
+        .padding(.bottom, 10)
         .frame(maxHeight: .infinity, alignment: .bottom)
       message
     } bottom: {
@@ -56,14 +58,18 @@ struct CameraScreen: View {
               .position(x: focus.x * proxy.size.width, y: focus.y * proxy.size.height)
           }
           ExposureIndicator(
-            exposure: state.exposure, isAdjusting: isDragging && drag?.isVertical == true
+            exposure: state.exposure,
+            isAdjusting: isDragging && !isPinching && drag?.isVertical == true
           ) { model.send(.exposureChanged($0)) }
           .padding(.trailing, 8)
           .frame(maxWidth: .infinity, alignment: .trailing)
         }
       }
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("viewfinder")
       .contentShape(Rectangle())
       .gesture(viewfinderDrag)
+      .simultaneousGesture(viewfinderPinch)
       .simultaneousGesture(
         SpatialTapGesture().onEnded { tap in
           model.send(
@@ -79,15 +85,43 @@ struct CameraScreen: View {
       .updating($isDragging) { _, isDragging, _ in isDragging = true }
       .onChanged { value in
         let current = track(value)
-        guard current.isVertical else { return }
+        guard current.isVertical, !current.isCancelled else { return }
         model.send(
           .exposureChanged(
             Exposure.dragged(from: current.exposure, translation: value.translation.height)))
       }
       .onEnded { value in
-        guard !track(value).isVertical, abs(value.translation.width) >= 30 else { return }
+        let current = track(value)
+        guard !current.isVertical, !current.isCancelled, abs(value.translation.width) >= 30 else {
+          return
+        }
         model.send(.slid(value.translation.width < 0 ? .next : .previous))
       }
+  }
+
+  /// 2本指で倍率を変える。
+  private var viewfinderPinch: some Gesture {
+    MagnifyGesture()
+      .updating($isPinching) { _, isPinching, _ in isPinching = true }
+      .onChanged { value in
+        let start: ViewfinderPinch
+        if let pinch, pinch.startLocation == value.startLocation {
+          start = pinch
+        } else {
+          start = ViewfinderPinch(startLocation: value.startLocation, zoom: state.zoom)
+          pinch = start
+          cancelDrag()
+        }
+        model.send(.zoomChanged(start.zoom * value.magnification))
+      }
+      .onEnded { _ in pinch = nil }
+  }
+
+  /// 1本目の指の動きをスライドと受け取っていたら、なかったことにする。
+  private func cancelDrag() {
+    guard isDragging, let current = drag, !current.isCancelled else { return }
+    drag?.isCancelled = true
+    if current.isVertical { model.send(.exposureChanged(current.exposure)) }
   }
 
   /// 指を置いた位置が変わっていたら、新しいスライドとして記録し直す。
@@ -96,27 +130,46 @@ struct CameraScreen: View {
     let new = ViewfinderDrag(
       startTouch: value.startLocation,
       isVertical: abs(value.translation.height) > abs(value.translation.width),
-      exposure: state.exposure)
+      exposure: state.exposure,
+      isCancelled: isPinching)
     drag = new
     return new
   }
 
   private var hint: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 8) {
       Text(state.notice ?? state.preset.hint)
         .font(.system(size: 15, weight: .semibold))
         .lineLimit(1)
         .minimumScaleFactor(0.8)
-      Text(state.preset.zoomLabel)
-        .font(.system(size: 13, weight: .bold))
-        .contentTransition(.numericText())
-        .opacity(0.75)
-        .accessibilityLabel("ズーム \(state.preset.zoomLabel)")
+        .padding(.horizontal, 16)
+        .frame(height: 36)
+        .glassCapsule()
+        .allowsHitTesting(false)
+      zoomButton
     }
-    .padding(.horizontal, 16)
-    .frame(height: 36)
-    .glassCapsule()
-    .allowsHitTesting(false)
+  }
+
+  /// 今の倍率。推奨から変えている間は黄色にする。
+  private var zoomButton: some View {
+    let label = Zoom.label(state.zoom)
+    return Button {
+      model.send(.zoomStepTapped)
+    } label: {
+      Text(label)
+        .font(.system(size: 14, weight: .bold).monospacedDigit())
+        .foregroundStyle(
+          label == Zoom.label(state.preset.zoom) ? Theme.line : Theme.accent
+        )
+        .fixedSize()
+        .frame(width: 52, height: 36)
+        .glassCapsule()
+        .frame(height: 44)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .sensoryFeedback(.selection, trigger: state.zoom == state.preset.zoom)
+    .accessibilityLabel("倍率 \(label)")
   }
 
   /// カメラを使えないときの案内。
@@ -222,6 +275,15 @@ private struct ViewfinderDrag {
   let isVertical: Bool
   /// 動かし始めたときの明るさ。
   let exposure: Double
+  /// 途中でピンチに変わったスライドは、構図も明るさも変えない。
+  var isCancelled: Bool
+}
+
+/// 進行中のピンチ操作。
+private struct ViewfinderPinch {
+  let startLocation: CGPoint
+  /// 始めたときの倍率。
+  let zoom: Double
 }
 
 /// タップしてピントを合わせた位置。

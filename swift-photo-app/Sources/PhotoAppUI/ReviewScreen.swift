@@ -50,7 +50,7 @@ struct ReviewScreen: View {
 
   private var title: String {
     if case .failed(let message) = status { return message }
-    return "\(shot.preset.name)・\(shot.preset.zoomLabel)"
+    return "\(shot.preset.name)・\(Zoom.label(shot.zoom))"
   }
 
   private var saveTitle: String {

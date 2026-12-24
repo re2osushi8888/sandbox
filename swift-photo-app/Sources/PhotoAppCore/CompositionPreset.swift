@@ -10,13 +10,9 @@ public struct CompositionPreset: Identifiable, Equatable, Sendable {
   /// 構図の正式な名前。作例やコツの中で紹介する。
   public let technique: String
   public let guide: Guide
-  /// 標準カメラアプリの表記での倍率（1.0 = メインカメラ）。
+  /// 推奨の倍率。選んだときにこの倍率になり、そのあとは自由に変えられる。
   public let zoom: Double
   public let hint: String
-
-  public var zoomLabel: String {
-    zoom == zoom.rounded() ? "\(Int(zoom))×" : "\(zoom)×"
-  }
 }
 
 extension CompositionPreset {

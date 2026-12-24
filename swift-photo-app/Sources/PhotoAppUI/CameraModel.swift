@@ -30,8 +30,8 @@ public final class CameraModel {
 
   private func perform(_ effect: CameraEffect) {
     switch effect {
-    case .setZoom(let zoom):
-      camera.setZoom(display: zoom)
+    case .setZoom(let zoom, let smoothly):
+      camera.setZoom(display: zoom, smoothly: smoothly)
     case .setExposure(let value):
       camera.setExposure(value)
     case .setFocus(let focus):

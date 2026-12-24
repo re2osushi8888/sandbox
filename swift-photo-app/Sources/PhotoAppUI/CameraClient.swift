@@ -11,7 +11,7 @@ public enum CameraError: Error, Equatable {
 public protocol CameraClient: Sendable {
   func start() async throws(CameraError)
   /// `display` は標準カメラアプリの表記での倍率。
-  func setZoom(display: Double)
+  func setZoom(display: Double, smoothly: Bool)
   /// 明るさの補正（EV）。0 で自動の明るさに戻る。
   func setExposure(_ value: Double)
   func setFocus(_ focus: Focus)
@@ -29,7 +29,7 @@ public struct DemoCamera: CameraClient {
   public init() {}
 
   public func start() async throws(CameraError) {}
-  public func setZoom(display: Double) {}
+  public func setZoom(display: Double, smoothly: Bool) {}
   public func setExposure(_ value: Double) {}
   public func setFocus(_ focus: Focus) {}
   public var sceneChanges: AsyncStream<Void> { AsyncStream { $0.finish() } }
