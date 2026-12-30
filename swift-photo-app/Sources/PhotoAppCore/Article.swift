@@ -3,7 +3,7 @@ public struct Article: Identifiable, Equatable, Sendable {
   public enum ID: String, CaseIterable, Sendable {
     // 料理
     case subject, cleanup, windowLight, angles, hands, ramen
-    case yellowLight, glossAndCut, distance, brightness
+    case yellowLight, glossAndCut, distance, zoomQuality, brightness
     // 人物
     case faceLight, faceDistance, cameraHeight, behindHead, calling
     // 風景

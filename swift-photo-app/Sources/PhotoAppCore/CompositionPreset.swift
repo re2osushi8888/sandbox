@@ -31,13 +31,13 @@ extension CompositionPreset {
   ]
 
   public static let cCurve = CompositionPreset(
-    id: .cCurve, mode: .food, name: "丸いお皿", technique: "C構図", guide: .cCurve, zoom: 1.5,
+    id: .cCurve, mode: .food, name: "丸いお皿", technique: "C構図", guide: .cCurve, zoom: 2,
     hint: "お皿のふちを点線に合わせる",
     effect: "お皿のふちを「C」の形に切り取ると、奥行きと余白が生まれます。",
     subjects: "パスタ、カレー、スープ、サラダなど、丸い器の料理",
     steps: ["お皿のふちを点線に合わせる", "お皿は写真からはみ出してOK", "光は横から当てる"])
   public static let triangle = CompositionPreset(
-    id: .triangle, mode: .food, name: "高さ・品数", technique: "三角構図", guide: .triangle, zoom: 1.5,
+    id: .triangle, mode: .food, name: "高さ・品数", technique: "三角構図", guide: .triangle, zoom: 2,
     hint: "いちばん高いものを三角のてっぺんに",
     effect: "三角の形に置くと、安定して見え、品数が多くてもまとまります。",
     subjects: "定食、何皿かを並べた食卓、バーガーのような高さのある料理",
@@ -46,7 +46,7 @@ extension CompositionPreset {
       "何皿も並べたときは、少し斜め上から撮る",
     ])
   public static let centered = CompositionPreset(
-    id: .centered, mode: .food, name: "真上から", technique: "日の丸構図", guide: .centered, zoom: 1.5,
+    id: .centered, mode: .food, name: "真上から", technique: "日の丸構図", guide: .centered, zoom: 2,
     hint: "真上から、お皿を点線の円に入れる",
     effect: "真ん中に置くと、何を撮ったかがひと目で伝わります。",
     subjects: "丼、ピザ、ラテアートなど、上の面を見せたいもの",
@@ -61,7 +61,7 @@ extension CompositionPreset {
     subjects: "コーヒー、ソーダ、パフェなど、縦に長いもの",
     steps: ["グラスを点線に合わせる", "横に近い角度で撮る", "窓の光がグラスの後ろや横から当たる向きにする"])
   public static let long = CompositionPreset(
-    id: .long, mode: .food, name: "長いもの", technique: "対角線構図", guide: .diagonal, zoom: 1.5,
+    id: .long, mode: .food, name: "長いもの", technique: "対角線構図", guide: .diagonal, zoom: 2,
     hint: "長い料理を点線に沿って斜めに置く",
     effect: "斜めに置くと、動きが出て、長さも生きます。",
     subjects: "パウンドケーキ、エクレア、サンドイッチ、焼き魚など、細長いもの",
@@ -96,7 +96,7 @@ extension CompositionPreset {
     hint: "人を点線に入れて、景色を広く残す", content: PersonContent.withView)
   public static let faceCloseup = CompositionPreset(
     id: .faceCloseup, mode: .person, name: "顔アップ", technique: "クローズアップ",
-    guide: .faceCloseup, zoom: 3,
+    guide: .faceCloseup, zoom: 2,
     hint: "顔を点線の円に合わせる", content: PersonContent.faceCloseup)
   public static let profile = CompositionPreset(
     id: .profile, mode: .person, name: "横顔", technique: "余白構図", guide: .profile, zoom: 2,

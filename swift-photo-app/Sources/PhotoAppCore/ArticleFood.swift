@@ -49,6 +49,11 @@ extension Article {
       steps: ["1で撮れる距離から、半歩下がる", "2のボタンで倍率を上げる", "何の料理か分かる距離で止める"],
       photo: .bundled("closeup-cupcake")),
     Article(
+      id: .zoomQuality, mode: .food, title: "倍率と画質",
+      body: "ボタンの0.5・1・2・5は、画質が落ちにくい倍率です。\nその間の倍率は、写真の一部を引きのばすので、少し粗くなります。",
+      steps: ["まず1か2のボタンで撮る", "料理から20cm以上離す", "5は、1.5mより遠いものに使う", "暗い店では、5を使わず2で撮る"],
+      photo: .bundled("curve-tagliatelle")),
+    Article(
       id: .brightness, mode: .food, title: "明るさ",
       body: "写真をタップしてピントを合わせ、写真の上で指を上下に動かすと、明るさを変えられます。\n主役がおいしそうに見える明るさで止めましょう。",
       steps: ["主役をタップする", "写真の上で指を上下に動かす", "白い部分が真っ白に飛んでいないか見る"],

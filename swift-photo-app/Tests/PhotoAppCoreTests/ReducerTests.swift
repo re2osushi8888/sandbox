@@ -6,7 +6,9 @@ import Testing
 @Suite("状態遷移")
 struct ReducerTests {
   private let photo = Data([1, 2, 3])
-  private var shot: Shot { Shot(photo: photo, preset: .cCurve, zoom: 1.5) }
+  private var shot: Shot {
+    Shot(photo: photo, preset: .cCurve, zoom: CompositionPreset.cCurve.zoom)
+  }
 
   /// 構図を選んだときに送られる、ズームと自動ピントの設定。
   private func aim(_ preset: CompositionPreset) -> [CameraEffect] {
@@ -119,6 +121,13 @@ struct ReducerTests {
 
     let result = run([.zoomSelected(1), .zoomSelected(5)], from: CameraState(phase: .ready))
     #expect(result.effects == [.setZoom(1), .setZoom(5)])
+  }
+
+  @Test("おすすめの倍率は、画質が落ちにくいボタンの倍率にそろえる")
+  func recommendedZoomIsAStop() {
+    for preset in CompositionPreset.all {
+      #expect(Zoom.stops.contains(preset.zoom), "\(preset.name)")
+    }
   }
 
   @Test("倍率は範囲内に収まり、撮影中は変わらない")
