@@ -4,6 +4,7 @@ import SwiftUI
 /// 料理のタイプを横にスワイプして選ぶダイヤル。中央に来たものが選ばれる。
 /// 並びはデータから作るので、増えても場所は変わらない。
 struct PresetDial: View {
+  let presets: [CompositionPreset]
   let selected: CompositionPreset
   let select: (CompositionPreset.ID) -> Void
 
@@ -14,7 +15,7 @@ struct PresetDial: View {
     GeometryReader { proxy in
       ScrollView(.horizontal) {
         HStack(spacing: 6) {
-          ForEach(CompositionPreset.food) { preset in
+          ForEach(presets) { preset in
             Button {
               select(preset.id)
             } label: {
@@ -44,9 +45,15 @@ struct PresetDial: View {
   private func chip(_ preset: CompositionPreset) -> some View {
     let isSelected = preset == selected
     return HStack(spacing: 7) {
-      FillImage(image: preset.cover)
-        .frame(width: 28, height: 28)
-        .clipShape(Circle())
+      Group {
+        if let cover = preset.cover {
+          FillImage(image: cover)
+        } else {
+          Circle().fill(Theme.line.opacity(0.2))
+        }
+      }
+      .frame(width: 28, height: 28)
+      .clipShape(Circle())
       Text(preset.name)
         .font(.system(size: 13, weight: isSelected ? .bold : .medium))
         .lineLimit(1)

@@ -5,12 +5,13 @@ import SwiftUI
 struct ReviewScreen: View {
   let shot: Shot
   let status: SaveStatus
+  let showsOutline: Bool
   let send: (CameraEvent) -> Void
 
   var body: some View {
     PhotoFrameLayout {
       ShotImage(photo: shot.photo, maxPixel: 1800)
-      GuideOverlay(guide: shot.preset.guide, lineWidth: 2)
+      GuideOverlay(guide: shot.preset.guide, lineWidth: 2, showsOutline: showsOutline)
     } bottom: {
       VStack(spacing: 4) {
         Text(title)

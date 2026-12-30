@@ -18,6 +18,12 @@ struct ExamplesSheet: View {
       .padding(.horizontal, 21)
       .padding(.top, 34)
 
+      if preset.examples.isEmpty {
+        Text("作例は準備中です")
+          .font(.system(size: 15))
+          .padding(.horizontal, 21)
+      }
+
       ScrollView(.horizontal) {
         HStack(alignment: .top, spacing: 14) {
           ForEach(preset.examples) { example in

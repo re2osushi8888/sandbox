@@ -5,6 +5,7 @@ import SwiftUI
 struct GuideDrawing: View {
   var color = Theme.line
   var lineWidth: CGFloat = 3
+  var showsOutline = true
   let outline: (CGSize) -> CGPath
 
   var body: some View {
@@ -12,6 +13,7 @@ struct GuideDrawing: View {
       context.addFilter(.shadow(color: .black.opacity(0.35), radius: 2))
       context.stroke(
         Path(Guide.grid(in: size)), with: .color(Theme.line.opacity(0.8)), lineWidth: 1)
+      guard showsOutline else { return }
       context.stroke(
         Path(outline(size)), with: .color(color),
         style: StrokeStyle(
@@ -27,8 +29,9 @@ struct GuideDrawing: View {
 struct GuideOverlay: View {
   let guide: Guide
   var lineWidth: CGFloat = 3
+  var showsOutline = true
 
   var body: some View {
-    GuideDrawing(lineWidth: lineWidth) { guide.outline(in: $0) }
+    GuideDrawing(lineWidth: lineWidth, showsOutline: showsOutline) { guide.outline(in: $0) }
   }
 }

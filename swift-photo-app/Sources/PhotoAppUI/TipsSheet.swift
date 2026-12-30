@@ -3,8 +3,11 @@ import SwiftUI
 
 /// コツの一覧。
 struct TipsSheet: View {
+  let mode: ShootingMode
   let shoot: (CompositionPreset.ID) -> Void
   @State private var opened: Article?
+
+  private var articles: [Article] { Article.list(for: mode) }
 
   var body: some View {
     ScrollView {
@@ -12,8 +15,8 @@ struct TipsSheet: View {
         Text("撮り方のコツ")
           .font(.system(size: 24, weight: .bold))
         VStack(spacing: 0) {
-          ForEach(Article.list) { article in
-            if article != Article.list.first { Divider().padding(.leading, 84) }
+          ForEach(articles) { article in
+            if article != articles.first { Divider().padding(.leading, 84) }
             Button {
               opened = article
             } label: {
@@ -34,7 +37,7 @@ struct TipsSheet: View {
 
   private func row(_ article: Article) -> some View {
     HStack(spacing: 14) {
-      FillImage(image: article.thumbnail)
+      ArticleThumbnail(article: article)
         .frame(width: 56, height: 56)
         .clipShape(.rect(cornerRadius: 11))
       Text(article.title)

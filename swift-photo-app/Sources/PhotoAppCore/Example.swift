@@ -9,6 +9,8 @@ public struct Example: Identifiable, Equatable, Sendable {
     case triangle(CGPoint, CGPoint, CGPoint)
     /// 傾けた長方形。大きさは幅も高さも写真の幅に対する比。
     case box(center: CGPoint, size: CGSize, degrees: CGFloat)
+    /// 折れ線。地平線や道のふちに使う。
+    case line([CGPoint])
   }
 
   public let id: String
@@ -43,6 +45,9 @@ extension Example.Mark {
         center: scaled(center),
         size: CGSize(width: box.width * size.width, height: box.height * size.width),
         degrees: degrees)
+
+    case .line(let points):
+      path.addLines(between: points.map(scaled))
     }
     return path
   }
@@ -51,6 +56,16 @@ extension Example.Mark {
 extension CompositionPreset {
   public var examples: [Example] {
     switch id {
+    case .cafe: PersonContent.cafe.examples
+    case .fullBody: PersonContent.fullBody.examples
+    case .withView: PersonContent.withView.examples
+    case .faceCloseup: PersonContent.faceCloseup.examples
+    case .profile: PersonContent.profile.examples
+    case .horizon: LandscapeContent.horizon.examples
+    case .road: LandscapeContent.road.examples
+    case .reflection: LandscapeContent.reflection.examples
+    case .building: LandscapeContent.building.examples
+    case .foreground: LandscapeContent.foreground.examples
     case .thirds:
       [
         Example(

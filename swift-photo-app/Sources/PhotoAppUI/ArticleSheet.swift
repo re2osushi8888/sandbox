@@ -11,7 +11,7 @@ struct ArticleSheet: View {
       VStack(alignment: .leading, spacing: 18) {
         Text(article.title)
           .font(.system(size: 24, weight: .bold))
-        FillImage(image: article.thumbnail)
+        ArticleThumbnail(article: article)
           .frame(height: 200)
           .clipShape(.rect(cornerRadius: 18))
         Text(article.body)
@@ -20,7 +20,7 @@ struct ArticleSheet: View {
           .fixedSize(horizontal: false, vertical: true)
         StepList(steps: article.steps)
         if let id = article.presetID {
-          Button("「\(CompositionPreset.food(id).name)」で撮る") { shoot(id) }
+          Button("「\(CompositionPreset.preset(id).name)」で撮る") { shoot(id) }
             .buttonStyle(PrimaryButtonStyle())
         }
       }

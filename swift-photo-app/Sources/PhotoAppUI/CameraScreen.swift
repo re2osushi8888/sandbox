@@ -21,8 +21,12 @@ struct CameraScreen: View {
       VStack(spacing: 8) {
         // 操作する指の近くで読めるように、ダイヤルのすぐ上に出す。
         hint.padding(.horizontal, 14)
-        zoomButtons
-        PresetDial(selected: state.preset) { model.send(.presetSelected($0)) }
+        controlRow.padding(.horizontal, 14)
+        PresetDial(presets: state.preset.mode.presets, selected: state.preset) {
+          model.send(.presetSelected($0))
+        }
+        // モードが変わったら作り直して、最初の構図を中央に置く。
+        .id(state.preset.mode)
         shutterRow.padding(.horizontal, 20)
       }
     } background: {
@@ -33,7 +37,7 @@ struct CameraScreen: View {
     .sensoryFeedback(.selection, trigger: state.exposure == 0)
     .sheet(isPresented: $showsExamples) { ExamplesSheet(preset: state.preset) }
     .sheet(isPresented: $showsTips) {
-      TipsSheet { presetID in
+      TipsSheet(mode: state.preset.mode) { presetID in
         showsTips = false
         model.send(.presetSelected(presetID))
       }
@@ -45,7 +49,7 @@ struct CameraScreen: View {
       ZStack {
         model.camera.makePreview()
         if showsGuide {
-          GuideOverlay(guide: state.preset.guide)
+          GuideOverlay(guide: state.preset.guide, showsOutline: state.showsOutline)
             .id(state.preset.id)
             .transition(.opacity)
           if let focus = state.chosenFocus {
@@ -141,6 +145,69 @@ struct CameraScreen: View {
       .frame(height: 36)
       .glassCapsule()
       .allowsHitTesting(false)
+      // 点線の説明なので、線を隠しているときは見せない。場所は空けて、周りが動かないようにする。
+      .opacity(state.showsOutline || state.notice != nil ? 1 : 0)
+      .accessibilityHidden(!state.showsOutline && state.notice == nil)
+  }
+
+  /// 左にモード、中央に倍率、右に点線の切り替え。倍率が画面の中央から動かないようにする。
+  private var controlRow: some View {
+    ZStack {
+      zoomButtons
+      HStack {
+        modeMenu
+        Spacer(minLength: 0)
+        outlineToggle
+      }
+    }
+  }
+
+  private var modeMenu: some View {
+    Menu {
+      ForEach(ShootingMode.allCases, id: \.self) { mode in
+        Button {
+          model.send(.modeSelected(mode))
+        } label: {
+          if mode == state.preset.mode {
+            Label(mode.name, systemImage: "checkmark")
+          } else {
+            Text(mode.name)
+          }
+        }
+      }
+    } label: {
+      HStack(spacing: 4) {
+        Text(state.preset.mode.name)
+          .font(.system(size: 14, weight: .semibold))
+        Image(systemName: "chevron.down")
+          .font(.system(size: 10, weight: .bold))
+      }
+      .foregroundStyle(Theme.line)
+      .padding(.horizontal, 12)
+      .frame(height: 36)
+      .glassCapsule()
+      .frame(minWidth: 44, minHeight: 44)
+      .contentShape(Rectangle())
+    }
+    .menuIndicator(.hidden)
+    .buttonStyle(.plain)
+    .accessibilityLabel("モード \(state.preset.mode.name)")
+  }
+
+  private var outlineToggle: some View {
+    Button {
+      model.send(.outlineToggled)
+    } label: {
+      Image(systemName: state.showsOutline ? "circle.dashed" : "circle.slash")
+        .font(.system(size: 18, weight: .semibold))
+        .foregroundStyle(state.showsOutline ? Theme.accent : Theme.line)
+        .frame(width: 36, height: 36)
+        .glassCapsule()
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(state.showsOutline ? "線を隠す" : "線を表示")
   }
 
   private var zoomButtons: some View {

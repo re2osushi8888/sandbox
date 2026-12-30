@@ -14,8 +14,10 @@ public struct RootView: View {
       CameraScreen(model: model)
         .accessibilityHidden(isReviewing)
       if case .reviewing(let shot, let status) = model.state.phase {
-        ReviewScreen(shot: shot, status: status, send: model.send)
-          .transition(.opacity)
+        ReviewScreen(
+          shot: shot, status: status, showsOutline: model.state.showsOutline, send: model.send
+        )
+        .transition(.opacity)
       }
     }
     .animation(.easeOut(duration: 0.2), value: isReviewing)

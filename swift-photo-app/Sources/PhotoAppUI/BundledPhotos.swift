@@ -71,18 +71,18 @@ struct ShotImage: View {
 
 extension CompositionPreset {
   /// 選ぶときの見本。作例の1枚目を使う。
-  @MainActor var cover: Image { BundledPhotos.image(examples.first?.id ?? "") }
+  @MainActor var cover: Image? { examples.first.map { BundledPhotos.image($0.id) } }
 }
 
-extension Article {
-  @MainActor var thumbnail: Image {
-    switch id {
-    case .ramen: BundledPhotos.image("ramen")
-    case .subject: BundledPhotos.image("triangle-burger")
-    case .cleanup: BundledPhotos.image("center-coffee")
-    case .windowLight: BundledPhotos.image("parfait")
-    case .angles: BundledPhotos.image("donburi")
-    case .hands: BundledPhotos.image("long-loaf")
+/// コツの写真。作例がまだ届いていないときは、写真の代わりに色を敷く。
+struct ArticleThumbnail: View {
+  let article: Article
+
+  var body: some View {
+    if let name = article.photoName {
+      FillImage(image: BundledPhotos.image(name))
+    } else {
+      Theme.cream.overlay { Image(systemName: "photo").foregroundStyle(Theme.sketch) }
     }
   }
 }

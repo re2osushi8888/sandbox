@@ -38,6 +38,8 @@ public struct CameraState: Equatable, Sendable {
   public var lastSaved: Shot?
   /// 撮影に失敗したときなど、ヒントの代わりに出す一言。
   public var notice: String?
+  /// 点線を出すか。グリッドは常に出す。構図・モード・写真が変わっても引き継ぐ。
+  public var showsOutline = true
 
   public init(
     phase: Phase = .idle, preset: CompositionPreset = .cCurve, lastSaved: Shot? = nil,
@@ -58,6 +60,9 @@ public enum CameraEvent: Equatable, Sendable {
   case cameraDenied
   case cameraUnavailable(String)
   case presetSelected(CompositionPreset.ID)
+  /// そのモードの最初の構図を選ぶ。
+  case modeSelected(ShootingMode)
+  case outlineToggled
   case slid(SlideDirection)
   case zoomChanged(Double)
   case zoomSelected(Double)
@@ -108,16 +113,26 @@ public func reduce(
     next.phase = .unavailable(message)
 
   // 撮影中と確認中は、写っている内容と構図がずれないように切り替えを受け付けない。
-  case (.capturing, .presetSelected), (.capturing, .slid),
-    (.reviewing, .presetSelected), (.reviewing, .slid):
+  case (.capturing, .presetSelected), (.capturing, .slid), (.capturing, .modeSelected),
+    (.reviewing, .presetSelected), (.reviewing, .slid), (.reviewing, .modeSelected):
     break
+
+  case (.capturing, .outlineToggled):
+    break
+
+  case (_, .outlineToggled):
+    next.showsOutline.toggle()
+
+  case (_, .modeSelected(let mode)):
+    guard mode != state.preset.mode, let first = mode.presets.first else { break }
+    return select(first, in: state)
 
   // 選択中の構図をもう一度選んだら、推奨の倍率に戻す。
   case (.ready, .presetSelected(state.preset.id)):
     return zoom(to: state.preset.zoom, in: state)
 
   case (_, .presetSelected(let id)):
-    return select(.food(id), in: state)
+    return select(.preset(id), in: state)
 
   case (_, .slid(let direction)):
     return select(state.preset.neighbor(direction), in: state)

@@ -175,4 +175,79 @@ struct ReducerTests {
     #expect(result.state.phase == .reviewing(shot, .saved))
     #expect(result.effects.isEmpty)
   }
+
+  @Test("モードを選ぶと、そのモードの最初の構図になり、カメラも合わせる")
+  func modeSelected() {
+    let result = run([.modeSelected(.person)], from: CameraState(phase: .ready))
+    #expect(result.state.preset == ShootingMode.person.presets[0])
+    #expect(result.state.preset.mode == .person)
+    #expect(result.state.zoom == result.state.preset.zoom)
+    #expect(result.effects == aim(.cafe))
+  }
+
+  @Test("今のモードをもう一度選んでも、何も変わらない")
+  func sameModeIgnored() {
+    let state = run([.slid(.next)], from: CameraState(phase: .ready)).state
+    let result = run([.modeSelected(.food)], from: state)
+    #expect(result.state == state)
+    #expect(result.effects.isEmpty)
+  }
+
+  @Test("撮影中と確認中はモードを変えない")
+  func modeIgnoredWhileBusy() {
+    let capturing = CameraState(phase: .capturing)
+    #expect(run([.modeSelected(.landscape)], from: capturing).state == capturing)
+    let reviewing = CameraState(phase: .reviewing(shot, .unsaved))
+    #expect(run([.modeSelected(.landscape)], from: reviewing).state == reviewing)
+  }
+
+  @Test("横スライドは同じモードの中だけを動き、端で止まる")
+  func slideStaysInMode() {
+    let presets = ShootingMode.person.presets
+    var state = run([.modeSelected(.person)], from: CameraState(phase: .ready)).state
+    state = run(Array(repeating: .slid(.previous), count: 2), from: state).state
+    #expect(state.preset == presets[0])
+    state = run(Array(repeating: .slid(.next), count: presets.count + 3), from: state).state
+    #expect(state.preset == presets[presets.count - 1])
+    #expect(state.preset.mode == .person)
+  }
+
+  @Test("モードごとの構図は、そのモードに属し、idで探せる")
+  func presetsBelongToMode() {
+    for mode in ShootingMode.allCases {
+      #expect(!mode.presets.isEmpty)
+      for preset in mode.presets {
+        #expect(preset.mode == mode)
+        #expect(CompositionPreset.preset(preset.id) == preset)
+      }
+    }
+    #expect(
+      CompositionPreset.all.count == Set(CompositionPreset.all.map(\.id)).count)
+    #expect(CompositionPreset.all.count == CompositionPreset.ID.allCases.count)
+  }
+
+  @Test("点線の表示は、構図・モード・写真が変わっても引き継ぐ")
+  func outlinePersists() {
+    var state = CameraState(phase: .ready)
+    #expect(state.showsOutline)
+    state = run([.outlineToggled], from: state).state
+    #expect(!state.showsOutline)
+    state =
+      run(
+        [
+          .slid(.next), .modeSelected(.landscape), .presetSelected(.road), .shutterTapped,
+          .captured(photo), .reviewClosed,
+        ], from: state
+      ).state
+    #expect(!state.showsOutline)
+    #expect(run([.outlineToggled], from: state).state.showsOutline)
+  }
+
+  @Test("撮影中は点線の切り替えを受け付けない")
+  func outlineIgnoredWhileCapturing() {
+    let capturing = CameraState(phase: .capturing)
+    let result = run([.outlineToggled], from: capturing)
+    #expect(result.state == capturing)
+    #expect(result.effects.isEmpty)
+  }
 }

@@ -10,11 +10,14 @@ struct GeometryTests {
   /// iPhone 16 Pro での写真の枠（ポイント）。
   private let frame = CGSize(width: 402, height: 402 * 4 / 3)
 
-  @Test("点線の形は写真の枠に収まる", arguments: CompositionPreset.food)
+  @Test("点線の形は写真の枠に収まる", arguments: CompositionPreset.all)
   func outlineFitsFrame(preset: CompositionPreset) {
-    let box = preset.guide.outline(in: frame).boundingBoxOfPath
-    #expect(!box.isEmpty)
-    #expect(CGRect(origin: .zero, size: frame).contains(box.insetBy(dx: 0.01, dy: 0.01)))
+    let path = preset.guide.outline(in: frame)
+    // 水平な線は高さ0の箱になるので、箱ではなく線があるかで確かめる。
+    #expect(!path.isEmpty)
+    #expect(
+      CGRect(origin: .zero, size: frame).insetBy(dx: -0.01, dy: -0.01)
+        .contains(path.boundingBoxOfPath))
   }
 
   @Test("上へ動かすと明るく、下へ動かすと暗くなり、0付近では0に戻る")
@@ -30,7 +33,7 @@ struct GeometryTests {
     #expect([0.7, 0, -1.3].map(Exposure.label) == ["+0.7", "±0", "−1.3"])
   }
 
-  @Test("作例は構図ごとに3〜5枚あり、写真が同梱されている", arguments: CompositionPreset.food)
+  @Test("作例は構図ごとに3〜5枚あり、写真が同梱されている", arguments: CompositionPreset.all)
   func examples(preset: CompositionPreset) {
     #expect((3...5).contains(preset.examples.count))
     let folder = URL(filePath: #filePath).deletingLastPathComponent()
@@ -39,6 +42,14 @@ struct GeometryTests {
       #expect(
         FileManager.default.fileExists(atPath: folder.appending(path: "\(example.id).jpg").path))
     }
+  }
+
+  @Test("折れ線の作例は、点を結ぶ線になる")
+  func lineMark() {
+    let path = Example.Mark.line([CGPoint(x: 0, y: 0.5), CGPoint(x: 1, y: 0.5)])
+      .outline(in: CGSize(width: 100, height: 200))
+    #expect(!path.isEmpty)
+    #expect(path.boundingBoxOfPath == CGRect(x: 0, y: 100, width: 100, height: 0))
   }
 
   @Test("C構図の線は右側が開いている")
@@ -55,7 +66,7 @@ struct GeometryTests {
     #expect(deviceZoomFactor(display: 2, displayMultiplier: 0.5, supported: 1...3) == 3)
   }
 
-  @Test("主役の位置は写真の内側にある", arguments: CompositionPreset.food)
+  @Test("主役の位置は写真の内側にある", arguments: CompositionPreset.all)
   func subjectInsidePhoto(preset: CompositionPreset) {
     #expect(
       CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8).contains(preset.guide.subject))

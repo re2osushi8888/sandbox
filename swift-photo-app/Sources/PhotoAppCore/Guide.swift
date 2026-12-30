@@ -8,6 +8,10 @@ public enum PhotoFrame {
 /// 写真に重ねるアシスト線の種類。
 public enum Guide: Equatable, Sendable {
   case thirds, cCurve, triangle, centered, drink, diagonal, closeup
+  // 人物
+  case cafe, fullBody, withView, faceCloseup, profile
+  // 風景
+  case horizon, road, reflection, building, foreground
 }
 
 extension Guide {
@@ -20,6 +24,16 @@ extension Guide {
     case .triangle: CGPoint(x: 0.5, y: 0.55)
     case .drink: CGPoint(x: 0.5, y: 0.6)
     case .centered, .diagonal, .closeup: CGPoint(x: 0.5, y: 0.52)
+    case .cafe: CGPoint(x: 0.5, y: 0.36)
+    case .fullBody: CGPoint(x: 0.5, y: 0.35)
+    case .withView: CGPoint(x: 0.667, y: 0.5)
+    case .faceCloseup: CGPoint(x: 0.5, y: 0.45)
+    case .profile: CGPoint(x: 0.33, y: 0.4)
+    case .horizon: CGPoint(x: 0.5, y: 0.6)
+    case .road: CGPoint(x: 0.5, y: 0.45)
+    case .reflection: CGPoint(x: 0.5, y: 0.42)
+    case .building: CGPoint(x: 0.5, y: 0.5)
+    case .foreground: CGPoint(x: 0.5, y: 0.8)
     }
   }
 
@@ -82,6 +96,36 @@ extension Guide {
       path.addTiltedBox(
         center: point(subject.x, subject.y),
         size: CGSize(width: 0.8 * size.width, height: 1.1 * size.width), degrees: 0)
+
+    case .cafe:
+      path.addCircle(center: point(0.5, 0.36), radius: 0.17 * size.width)
+
+    case .fullBody:
+      path.addUprightBox(center: point(0.5, 0.56), width: 0.42, height: 1.05, in: size)
+
+    case .withView:
+      path.addUprightBox(center: point(0.667, 0.64), width: 0.26, height: 0.62, in: size)
+
+    case .faceCloseup:
+      path.addCircle(center: point(0.5, 0.45), radius: 0.36 * size.width)
+
+    case .profile:
+      path.addCircle(center: point(0.33, 0.4), radius: 0.2 * size.width)
+
+    case .horizon:
+      path.addLines(between: [point(0, 2.0 / 3), point(1, 2.0 / 3)])
+
+    case .road:
+      path.addLines(between: [point(0, 1), point(0.5, 0.42), point(1, 1)])
+
+    case .reflection:
+      path.addLines(between: [point(0, 0.5), point(1, 0.5)])
+
+    case .building:
+      path.addUprightBox(center: point(0.5, 0.5), width: 0.7, height: 1.05, in: size)
+
+    case .foreground:
+      path.addUprightBox(center: point(0.5, 0.84), width: 0.9, height: 0.36, in: size)
     }
     return path
   }
@@ -92,6 +136,13 @@ extension CGMutablePath {
     addEllipse(
       in: CGRect(x: center.x, y: center.y, width: 0, height: 0)
         .insetBy(dx: -radius, dy: -radius))
+  }
+
+  /// 傾けない長方形を加える。大きさは幅も高さも写真の幅に対する比。
+  func addUprightBox(center: CGPoint, width: CGFloat, height: CGFloat, in size: CGSize) {
+    addTiltedBox(
+      center: center, size: CGSize(width: width * size.width, height: height * size.width),
+      degrees: 0)
   }
 
   /// 角を丸めた長方形を、時計回りに傾けて加える。
