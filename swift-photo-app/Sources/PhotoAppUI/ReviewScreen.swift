@@ -9,28 +9,16 @@ struct ReviewScreen: View {
 
   var body: some View {
     PhotoFrameLayout {
-      ZStack {
+      ShotImage(photo: shot.photo, maxPixel: 1800)
+      GuideOverlay(guide: shot.preset.guide, lineWidth: 2)
+    } bottom: {
+      VStack(spacing: 4) {
         Text(title)
           .font(.system(size: 15, weight: .semibold))
           .padding(.horizontal, 16)
           .frame(height: 36)
           .glassCapsule()
-        Button {
-          send(.reviewClosed)
-        } label: {
-          Image(systemName: "xmark")
-            .font(.system(size: 17, weight: .semibold))
-            .frame(width: 42, height: 42)
-            .glassCapsule()
-        }
-        .accessibilityLabel("閉じる")
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
-    } photo: {
-      ShotImage(photo: shot.photo, maxPixel: 1800)
-      GuideOverlay(guide: shot.preset.guide, lineWidth: 2)
-    } bottom: {
-      VStack(spacing: 4) {
+          .padding(.bottom, 8)
         Button(saveTitle) { send(.saveTapped) }
           .buttonStyle(PrimaryButtonStyle())
           .disabled(status == .saving || status == .saved)

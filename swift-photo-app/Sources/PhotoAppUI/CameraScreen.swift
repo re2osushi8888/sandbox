@@ -15,20 +15,13 @@ struct CameraScreen: View {
 
   var body: some View {
     PhotoFrameLayout {
-      EmptyView()
-    } photo: {
       viewfinder
-      // 操作する指の近くで読めるように、ダイヤルのすぐ上に出す。
-      VStack(spacing: 2) {
-        hint
-        zoomButtons
-      }
-      .padding(.horizontal, 14)
-      .padding(.bottom, 6)
-      .frame(maxHeight: .infinity, alignment: .bottom)
       message
     } bottom: {
       VStack(spacing: 8) {
+        // 操作する指の近くで読めるように、ダイヤルのすぐ上に出す。
+        hint.padding(.horizontal, 14)
+        zoomButtons
         PresetDial(selected: state.preset) { model.send(.presetSelected($0)) }
         shutterRow.padding(.horizontal, 20)
       }

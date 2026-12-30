@@ -1,9 +1,8 @@
 import CoreGraphics
 
-/// 写真の枠。縦 9:16 で、センサーが写す 3:4 の左右を同じだけ切り落とした範囲。
+/// 写真の枠。センサーが写すとおりの縦 3:4（4:3 の写真）。
 public enum PhotoFrame {
-  public static let aspect: CGFloat = 9.0 / 16
-  static let sensorAspect: CGFloat = 3.0 / 4
+  public static let aspect: CGFloat = 3.0 / 4
 }
 
 /// 写真に重ねるアシスト線の種類。

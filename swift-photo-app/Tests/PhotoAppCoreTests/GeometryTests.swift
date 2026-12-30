@@ -8,7 +8,7 @@ import Testing
 @Suite("アシスト線・倍率・ピント")
 struct GeometryTests {
   /// iPhone 16 Pro での写真の枠（ポイント）。
-  private let frame = CGSize(width: 402, height: 402 * 16 / 9)
+  private let frame = CGSize(width: 402, height: 402 * 4 / 3)
 
   @Test("点線の形は写真の枠に収まる", arguments: CompositionPreset.food)
   func outlineFitsFrame(preset: CompositionPreset) {
@@ -66,8 +66,8 @@ struct GeometryTests {
     func device(_ x: Double, _ y: Double) -> CGPoint {
       Focus(point: CGPoint(x: x, y: y), isChosen: true).devicePoint
     }
-    #expect(device(1, 0) == CGPoint(x: 0, y: 0.125))
-    #expect(device(0, 0) == CGPoint(x: 0, y: 0.875))
+    #expect(device(1, 0) == CGPoint(x: 0, y: 0))
+    #expect(device(0, 0) == CGPoint(x: 0, y: 1))
     #expect(device(0.5, 1) == CGPoint(x: 1, y: 0.5))
   }
 
@@ -92,6 +92,12 @@ struct GeometryTests {
     #expect(info[kCGImagePropertyPixelWidth] as? Int == 200)
     #expect(info[kCGImagePropertyPixelHeight] as? Int == 400)
     #expect((info[kCGImagePropertyOrientation] as? Int ?? 1) == 1)
+  }
+
+  @Test("比率が合っている写真は、撮ったまま返す")
+  func keepsMatchingPhoto() throws {
+    let photo = try makeJPEG(width: 400, height: 300, orientation: 6)
+    #expect(try PhotoCropper.crop(photo, aspect: PhotoFrame.aspect) == photo)
   }
 
   @Test("画像でないデータはエラーになる")

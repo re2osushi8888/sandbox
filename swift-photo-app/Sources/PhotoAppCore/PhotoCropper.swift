@@ -30,6 +30,13 @@ public enum PhotoCropper {
       let height = properties[kCGImagePropertyPixelHeight] as? Int
     else { throw Failure.unreadable }
 
+    // 切り抜く必要がなければ、画質を落とさないように撮ったまま返す。
+    // 向きが 5 以上の写真は、記録された幅と高さが見た目と逆になる。
+    let isSideways = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+    let size = CGSize(
+      width: isSideways ? height : width, height: isSideways ? width : height)
+    if centeredCrop(of: size, aspect: aspect).size == size { return data }
+
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
       kCGImageSourceCreateThumbnailWithTransform: true,
