@@ -78,18 +78,11 @@ extension Article {
   @MainActor var thumbnail: Image {
     switch id {
     case .ramen: BundledPhotos.image("ramen")
-    case .cCurve: BundledPhotos.image("omurice")
-    case .triangle: BundledPhotos.image("teishoku")
+    case .subject: BundledPhotos.image("triangle-burger")
+    case .cleanup: BundledPhotos.image("center-coffee")
     case .windowLight: BundledPhotos.image("parfait")
     case .angles: BundledPhotos.image("donburi")
-    }
-  }
-
-  /// 構図の解説で、線を重ねて見せる作例。構図以外のコラムでは nil。
-  var example: Example? {
-    switch id {
-    case .cCurve, .triangle: CompositionPreset.food(presetID).examples.first
-    case .ramen, .windowLight, .angles: nil
+    case .hands: BundledPhotos.image("long-loaf")
     }
   }
 }

@@ -5,17 +5,13 @@ import SwiftUI
 struct ExamplesSheet: View {
   let preset: CompositionPreset
   @State private var showsGuide = true
+  @State private var showsExplanation = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       HStack {
-        VStack(alignment: .leading, spacing: 4) {
-          Text("\(preset.name)の作例")
-            .font(.system(size: 24, weight: .bold))
-          Text("この撮り方は「\(preset.technique)」といいます")
-            .font(.system(size: 13))
-            .opacity(0.7)
-        }
+        Text("\(preset.name)の作例")
+          .font(.system(size: 24, weight: .bold))
         Spacer()
         guideToggle
       }
@@ -35,16 +31,14 @@ struct ExamplesSheet: View {
       .scrollTargetBehavior(.viewAligned)
       .scrollIndicators(.hidden)
 
+      Button("この撮り方の説明") { showsExplanation = true }
+        .buttonStyle(PrimaryButtonStyle())
+        .padding(.horizontal, 21)
+
       Spacer(minLength: 0)
     }
-    .foregroundStyle(Theme.ink)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(Theme.cream)
-    .environment(\.colorScheme, .light)
-    .presentationDetents([.fraction(0.7)])
-    .presentationDragIndicator(.visible)
-    .presentationCornerRadius(30)
-    .presentationBackground(Theme.cream)
+    .creamSheet()
+    .sheet(isPresented: $showsExplanation) { ExplanationSheet(preset: preset) }
   }
 
   private var guideToggle: some View {
@@ -80,5 +74,43 @@ struct ExamplesSheet: View {
         .fixedSize(horizontal: false, vertical: true)
     }
     .accessibilityElement(children: .combine)
+  }
+}
+
+/// 撮り方の説明。向いている主役を先に見せて、目の前の料理に合うかを判断できるようにする。
+private struct ExplanationSheet: View {
+  let preset: CompositionPreset
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 4) {
+          Text(preset.name)
+            .font(.system(size: 24, weight: .bold))
+          Text("この撮り方は「\(preset.technique)」といいます")
+            .font(.system(size: 13))
+            .opacity(0.7)
+        }
+        section("向いている主役", preset.subjects)
+        section("こう写る", preset.effect)
+        StepList(steps: preset.steps)
+      }
+      .padding(.horizontal, 21)
+      .padding(.top, 34)
+      .padding(.bottom, 24)
+    }
+    .creamSheet()
+  }
+
+  private func section(_ title: String, _ text: String) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(title)
+        .font(.system(size: 14, weight: .bold))
+        .foregroundStyle(Theme.accentText)
+      Text(text)
+        .font(.system(size: 16))
+        .lineSpacing(5)
+        .fixedSize(horizontal: false, vertical: true)
+    }
   }
 }
