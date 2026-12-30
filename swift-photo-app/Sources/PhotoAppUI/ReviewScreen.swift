@@ -19,7 +19,7 @@ struct ReviewScreen: View {
           .padding(.horizontal, 16)
           .frame(height: 36)
           .glassCapsule()
-          .padding(.bottom, 8)
+        Spacer(minLength: 8)
         Button(saveTitle) { send(.saveTapped) }
           .buttonStyle(PrimaryButtonStyle())
           .disabled(status == .saving || status == .saved)
@@ -29,6 +29,7 @@ struct ReviewScreen: View {
           .frame(height: 48)
       }
       .padding(.horizontal, 20)
+      .padding(.top, 12)
     } background: {
       PhotoBackdrop(photo: shot.photo)
     }

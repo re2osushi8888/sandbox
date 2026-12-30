@@ -27,8 +27,11 @@ struct CameraScreen: View {
         }
         // モードが変わったら作り直して、最初の構図を中央に置く。
         .id(state.preset.mode)
+        // 余った高さはシャッターの上下に分け、写真とヒントの間だけが広く空かないようにする。
         shutterRow.padding(.horizontal, 20)
+          .frame(maxHeight: .infinity)
       }
+      .padding(.top, 12)
     } background: {
       LiveBackdrop(model: model)
     }
