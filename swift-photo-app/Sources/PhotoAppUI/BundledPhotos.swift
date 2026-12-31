@@ -4,22 +4,35 @@ import SwiftUI
 
 /// パッケージに同梱した写真。今はデザイン画像から切り出した仮素材。
 enum BundledPhotos {
-  /// 画面を描き直すたびに読み込まないように、一度読んだ写真を残す。
-  @MainActor private static var cache: [String: Image] = [:]
+  /// 何度も出す小さな写真だけを残す。大きな写真は1枚で約4MBになるので、表示している間だけ持つ。
+  private static let maxCachedPixel = 240
+  @MainActor private static var cache: [String: CGImage] = [:]
 
-  @MainActor static func image(_ name: String) -> Image {
-    if let cached = cache[name] { return cached }
-    let image = load(name)
-    cache[name] = image
+  private static func key(_ name: String, _ maxPixel: Int) -> String { "\(name)@\(maxPixel)" }
+
+  @MainActor static func cached(_ name: String, maxPixel: Int) -> CGImage? {
+    cache[key(name, maxPixel)]
+  }
+
+  /// 縮小と展開をメインスレッドの外で済ませる。
+  @MainActor static func load(_ name: String, maxPixel: Int) async -> CGImage? {
+    if let cached = cached(name, maxPixel: maxPixel) { return cached }
+    let image = await Task.detached { thumbnail(name, maxPixel: maxPixel) }.value
+    if let image, maxPixel <= maxCachedPixel { cache[key(name, maxPixel)] = image }
     return image
   }
 
-  private static func load(_ name: String) -> Image {
+  private static func thumbnail(_ name: String, maxPixel: Int) -> CGImage? {
     guard let url = Bundle.module.url(forResource: name, withExtension: "jpg"),
-      let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-      let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-    else { return Image(systemName: "photo") }
-    return Image(decorative: image, scale: 1)
+      let source = CGImageSourceCreateWithURL(url as CFURL, nil)
+    else { return nil }
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+    ]
+    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
   }
 
   static func data(_ name: String) -> Data? {
@@ -49,6 +62,29 @@ struct FillImage: View {
   }
 }
 
+/// 同梱の写真を、親の大きさいっぱいに敷く。読み込めるまでは同じ大きさの下地を出す。
+/// `maxPixel` は表示に必要な長辺の画素数。小さな表示で大きな写真を展開しないようにする。
+struct BundledPhoto: View {
+  let name: String
+  let maxPixel: Int
+  @State private var loaded: (name: String, image: CGImage)?
+
+  var body: some View {
+    if let image = BundledPhotos.cached(name, maxPixel: maxPixel)
+      ?? loaded.flatMap({ $0.name == name ? $0.image : nil })
+    {
+      FillImage(image: Image(decorative: image, scale: 1))
+    } else {
+      Theme.sketch.opacity(0.15)
+        .task(id: name) {
+          if let image = await BundledPhotos.load(name, maxPixel: maxPixel) {
+            loaded = (name, image)
+          }
+        }
+    }
+  }
+}
+
 /// 撮影データを、表示に必要な大きさに縮小して敷く。
 struct ShotImage: View {
   let photo: Data
@@ -70,8 +106,8 @@ struct ShotImage: View {
 }
 
 extension CompositionPreset {
-  /// 選ぶときの見本。作例の1枚目を使う。
-  @MainActor var cover: Image? { examples.first.map { BundledPhotos.image($0.id) } }
+  /// 選ぶときの見本の写真。作例の1枚目を使う。
+  var coverName: String? { examples.first?.id }
 
   /// 作例がないときに、見本の代わりに出す絵。同じ撮り方のコツが持っているものを使う。
   var coverSymbol: String? {
@@ -85,10 +121,11 @@ extension CompositionPreset {
 /// コツの写真。作例がまだ届いていないときは、写真の代わりに色を敷く。
 struct ArticleThumbnail: View {
   let article: Article
+  let maxPixel: Int
 
   var body: some View {
     if let name = article.photoName {
-      FillImage(image: BundledPhotos.image(name))
+      BundledPhoto(name: name, maxPixel: maxPixel)
     } else if case .symbol(let name) = article.photo {
       Theme.accent.opacity(0.3).overlay {
         GeometryReader { proxy in

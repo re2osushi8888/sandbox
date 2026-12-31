@@ -37,7 +37,7 @@ struct TipsSheet: View {
 
   private func row(_ article: Article) -> some View {
     HStack(spacing: 14) {
-      ArticleThumbnail(article: article)
+      ArticleThumbnail(article: article, maxPixel: 240)
         .frame(width: 56, height: 56)
         .clipShape(.rect(cornerRadius: 11))
       Text(article.title)

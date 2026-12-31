@@ -15,11 +15,13 @@ enum Theme {
 
 extension View {
   /// カメラ映像の上に置く、半透明のカプセル型の背景。
+  /// ぼかし（Material）は映像が変わるたびに計算し直すので、ぼかさない塗りで代える。
+  /// 白いお皿の上でも文字が読めるように、下地は暗めにする。
   func glassCapsule() -> some View {
     background {
       Capsule()
-        .fill(.ultraThinMaterial)
-        .environment(\.colorScheme, .dark)
+        .fill(Theme.night.opacity(0.55))
+        .overlay(Capsule().fill(Theme.line.opacity(0.08)))
         .overlay(Capsule().strokeBorder(Theme.line.opacity(0.22)))
     }
   }

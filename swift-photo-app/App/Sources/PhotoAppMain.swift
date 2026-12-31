@@ -14,9 +14,12 @@ struct PhotoAppMain: App {
 
   @MainActor private static func makeModel() -> CameraModel {
     #if targetEnvironment(simulator)
-      CameraModel(camera: DemoCamera(), savePhoto: PhotoLibrary.save)
+      let model = CameraModel(camera: DemoCamera(), savePhoto: PhotoLibrary.save)
     #else
-      CameraModel(camera: LiveCamera(), savePhoto: PhotoLibrary.save)
+      let model = CameraModel(camera: LiveCamera(), savePhoto: PhotoLibrary.save)
     #endif
+    // 画面が出るのを待たずに、カメラの起動を始める。
+    model.start()
+    return model
   }
 }

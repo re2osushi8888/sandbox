@@ -63,8 +63,7 @@ struct ExamplesSheet: View {
 
   private func card(_ example: Example) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-      BundledPhotos.image(example.id)
-        .resizable()
+      BundledPhoto(name: example.id, maxPixel: 1200)
         .aspectRatio(3 / 4, contentMode: .fit)
         .overlay {
           // 白いお皿が多いので、撮影画面と違って線にも目立つ色を使う。

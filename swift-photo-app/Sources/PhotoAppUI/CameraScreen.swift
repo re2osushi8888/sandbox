@@ -29,10 +29,12 @@ struct CameraScreen: View {
         controlRow.padding(.horizontal, 14)
           .locked(isCounting)
         PresetDial(presets: state.preset.mode.presets, selected: state.preset) {
+          // 描き直されない部品から呼ばれるので、今の状態は呼ばれた時点で読む。
           // 選んでいる撮り方をもう一度押したら、説明を出し直す。
-          if $0 == state.preset.id { hintRequests += 1 }
+          if $0 == model.state.preset.id { hintRequests += 1 }
           model.send(.presetSelected($0))
         }
+        .equatable()
         .locked(isCounting)
         // モードが変わったら作り直して、最初の構図を中央に置く。
         .id(state.preset.mode)
@@ -89,6 +91,7 @@ struct CameraScreen: View {
         model.camera.makePreview()
         if showsGuide {
           GuideOverlay(guide: state.preset.guide, showsOutline: state.showsOutline)
+            .equatable()
             .id(state.preset.id)
             .transition(.opacity)
           if let focus = state.chosenFocus {
@@ -146,18 +149,33 @@ struct CameraScreen: View {
       .updating($isDragging) { _, isDragging, _ in isDragging = true }
       .onChanged { value in
         let current = track(value)
-        guard current.isVertical, !current.isCancelled else { return }
+        guard !current.isCancelled else { return }
+        guard current.isVertical else {
+          // 指を離すのを待たず、一定以上動いた時点で1回だけ切り替える。
+          if !current.didSlide, abs(value.translation.width) >= Self.slideDistance {
+            drag?.didSlide = true
+            slide(value)
+          }
+          return
+        }
         model.send(
           .exposureChanged(
             Exposure.dragged(from: current.exposure, translation: value.translation.height)))
       }
       .onEnded { value in
         let current = track(value)
-        guard !current.isVertical, !current.isCancelled, abs(value.translation.width) >= 30 else {
-          return
-        }
-        model.send(.slid(value.translation.width < 0 ? .next : .previous))
+        // 素早く払った操作は、動いている途中で届く前に終わることがあるので、離したときにも受け付ける。
+        guard !current.isVertical, !current.isCancelled, !current.didSlide,
+          abs(value.translation.width) >= 30
+        else { return }
+        slide(value)
       }
+  }
+
+  private static let slideDistance: CGFloat = 40
+
+  private func slide(_ value: DragGesture.Value) {
+    model.send(.slid(value.translation.width < 0 ? .next : .previous))
   }
 
   /// 2本指で倍率を変える。
@@ -169,9 +187,10 @@ struct CameraScreen: View {
         if let pinch, pinch.startLocation == value.startLocation {
           start = pinch
         } else {
+          // 構図が戻ると倍率も戻るので、倍率を記録する前に取り消す。
+          cancelDrag()
           start = ViewfinderPinch(startLocation: value.startLocation, zoom: state.zoom)
           pinch = start
-          cancelDrag()
         }
         model.send(.zoomChanged(start.zoom * value.magnification))
       }
@@ -182,7 +201,11 @@ struct CameraScreen: View {
   private func cancelDrag() {
     guard isDragging, let current = drag, !current.isCancelled else { return }
     drag?.isCancelled = true
-    if current.isVertical { model.send(.exposureChanged(current.exposure)) }
+    if current.isVertical {
+      model.send(.exposureChanged(current.exposure))
+    } else if current.didSlide {
+      model.send(.presetSelected(current.preset))
+    }
   }
 
   /// 指を置いた位置が変わっていたら、新しいスライドとして記録し直す。
@@ -192,6 +215,7 @@ struct CameraScreen: View {
       startTouch: value.startLocation,
       isVertical: abs(value.translation.height) > abs(value.translation.width),
       exposure: state.exposure,
+      preset: state.preset.id,
       isCancelled: isPinching)
     drag = new
     return new
@@ -484,6 +508,10 @@ private struct ViewfinderDrag {
   let isVertical: Bool
   /// 動かし始めたときの明るさ。
   let exposure: Double
+  /// 動かし始めたときの構図。
+  let preset: CompositionPreset.ID
+  /// 構図を切り替え済みか。1回のスライドで切り替えるのは1つだけ。
+  var didSlide = false
   /// 途中でピンチに変わったスライドは、構図も明るさも変えない。
   var isCancelled: Bool
 }

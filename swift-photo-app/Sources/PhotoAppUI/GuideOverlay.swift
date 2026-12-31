@@ -26,7 +26,7 @@ struct GuideDrawing: View {
 }
 
 /// 撮影画面と確認画面で、写真の上に重ねるアシスト線。
-struct GuideOverlay: View {
+struct GuideOverlay: View, Equatable {
   let guide: Guide
   var lineWidth: CGFloat = 3
   var showsOutline = true

@@ -2,7 +2,7 @@
 import PhotoAppCore
 import SwiftUI
 
-/// 背面カメラを操作する。可変の状態はすべて `queue` の上だけで触る。
+/// 背面カメラを操作する。可変の状態は `requests` を除いて `queue` の上だけで触る。
 public final class LiveCamera: CameraClient, @unchecked Sendable {
   private let session = AVCaptureSession()
   private let output = AVCapturePhotoOutput()
@@ -14,6 +14,7 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
   private var device: AVCaptureDevice?
   private var side = CameraSide.back
   private var receivers: [Int64: PhotoReceiver] = [:]
+  private let requests = CameraRequests()
 
   public init() {
     // 描画が追いつかないときは古いコマを捨て、最新の1枚だけを残す。
@@ -23,12 +24,14 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
     backdropMaker = BackdropMaker { continuation.yield($0) }
   }
 
-  public func start() async throws(CameraError) {
+  public func start(zoom: Double) async throws(CameraError) {
     guard await AVCaptureDevice.requestAccess(for: .video) else { throw .denied }
     let failure: CameraError? = await withCheckedContinuation { continuation in
       queue.async {
         do {
           try self.configure()
+          // 仮想カメラは超広角で始まる。映像が出てから倍率を変えると、レンズの切り替えで一瞬途切れるため、先に決める。
+          self.setInitialZoom(zoom)
           self.session.startRunning()
           // startRunning は失敗してもエラーを投げないので、動いているかを確かめる。
           continuation.resume(
@@ -43,78 +46,107 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
   }
 
   public func use(_ side: CameraSide) {
-    queue.async {
-      guard side != self.side, self.device != nil, let camera = Self.camera(side),
-        let input = try? AVCaptureDeviceInput(device: camera)
-      else { return }
-      self.session.beginConfiguration()
-      defer { self.session.commitConfiguration() }
-      let previous = self.session.inputs
-      previous.forEach(self.session.removeInput)
-      guard self.session.canAddInput(input) else {
-        previous.forEach(self.session.addInput)
-        self.keepPortrait()
-        return
-      }
-      self.session.addInput(input)
-      self.keepPortrait()
-      self.device = camera
-      self.side = side
-      self.backdropMaker.setMirrored(side == .front, on: self.framesQueue)
-    }
+    request { $0.side = side }
   }
 
   public func setZoom(display: Double, smoothly: Bool) {
+    request { $0.zoom = CameraRequests.ZoomRequest(display: display, smoothly: smoothly) }
+  }
+
+  public func setExposure(_ value: Double) {
+    request { $0.exposure = value }
+  }
+
+  public func setFocus(_ focus: Focus) {
+    request { $0.focus = focus }
+  }
+
+  public func setBackdropsEnabled(_ isEnabled: Bool) {
+    backdropMaker.setEnabled(isEnabled, on: framesQueue)
+  }
+
+  /// 最新の依頼だけを残し、実行待ちの仕事がなければ1つ積む。
+  /// 構図を続けて変えても、途中の設定やカメラの切り替えを順に実行しない。
+  private func request(_ update: (inout CameraRequests.Values) -> Void) {
+    if requests.update(update) { queue.async { self.applyRequests() } }
+  }
+
+  /// 切り替え、倍率、明るさ、ピントの順に、最新の依頼を反映する。
+  private func applyRequests() {
+    let values = requests.take()
+    if let side = values.side { switchCamera(to: side) }
     #if os(iOS)
-      queue.async {
-        guard let device = self.device, (try? device.lockForConfiguration()) != nil else { return }
-        defer { device.unlockForConfiguration() }
-        let factor = deviceZoomFactor(
-          display: display,
-          displayMultiplier: Double(device.displayVideoZoomFactorMultiplier),
-          supported: Double(
-            device.minAvailableVideoZoomFactor)...Double(device.maxAvailableVideoZoomFactor))
-        if smoothly {
+      guard values.hasSettings, let device, (try? device.lockForConfiguration()) != nil else {
+        return
+      }
+      defer { device.unlockForConfiguration() }
+      if let zoom = values.zoom {
+        let factor = Self.zoomFactor(display: zoom.display, on: device)
+        if zoom.smoothly {
           device.ramp(toVideoZoomFactor: factor, withRate: 8)
         } else {
           device.videoZoomFactor = factor
         }
       }
-    #endif
-  }
-
-  public func setExposure(_ value: Double) {
-    #if os(iOS)
-      queue.async {
-        guard let device = self.device, (try? device.lockForConfiguration()) != nil else { return }
-        defer { device.unlockForConfiguration() }
+      if let value = values.exposure {
         let bias = min(
           max(Float(value), device.minExposureTargetBias), device.maxExposureTargetBias)
         device.setExposureTargetBias(bias)
       }
-    #endif
-  }
-
-  public func setFocus(_ focus: Focus) {
-    #if os(iOS)
-      queue.async {
-        guard let device = self.device, (try? device.lockForConfiguration()) != nil else { return }
-        defer { device.unlockForConfiguration() }
+      if let focus = values.focus {
         let focusMode: AVCaptureDevice.FocusMode =
           focus.isChosen ? .autoFocus : .continuousAutoFocus
         if device.isFocusPointOfInterestSupported, device.isFocusModeSupported(focusMode) {
-          device.focusPointOfInterest = focus.devicePoint(for: self.side)
+          device.focusPointOfInterest = focus.devicePoint(for: side)
           device.focusMode = focusMode
         }
         if device.isExposurePointOfInterestSupported,
           device.isExposureModeSupported(.continuousAutoExposure)
         {
-          device.exposurePointOfInterest = focus.devicePoint(for: self.side)
+          device.exposurePointOfInterest = focus.devicePoint(for: side)
           device.exposureMode = .continuousAutoExposure
         }
         device.isSubjectAreaChangeMonitoringEnabled = focus.isChosen
       }
     #endif
+  }
+
+  private func setInitialZoom(_ display: Double) {
+    #if os(iOS)
+      guard let device, (try? device.lockForConfiguration()) != nil else { return }
+      defer { device.unlockForConfiguration() }
+      device.videoZoomFactor = Self.zoomFactor(display: display, on: device)
+    #endif
+  }
+
+  #if os(iOS)
+    private static func zoomFactor(display: Double, on device: AVCaptureDevice) -> Double {
+      deviceZoomFactor(
+        display: display,
+        displayMultiplier: Double(device.displayVideoZoomFactorMultiplier),
+        supported: Double(
+          device.minAvailableVideoZoomFactor)...Double(device.maxAvailableVideoZoomFactor))
+    }
+  #endif
+
+  private func switchCamera(to side: CameraSide) {
+    guard side != self.side, device != nil, let camera = Self.camera(side),
+      let input = try? AVCaptureDeviceInput(device: camera)
+    else { return }
+    session.beginConfiguration()
+    defer { session.commitConfiguration() }
+    let previous = session.inputs
+    previous.forEach(session.removeInput)
+    guard session.canAddInput(input) else {
+      previous.forEach(session.addInput)
+      keepPortrait()
+      return
+    }
+    session.addInput(input)
+    keepPortrait()
+    device = camera
+    self.side = side
+    backdropMaker.setMirrored(side == .front, on: framesQueue)
   }
 
   public func blink() {
@@ -250,14 +282,56 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
   }
 }
 
+/// まだ反映していないカメラの設定。項目ごとに最新の依頼だけを持つ。
+private final class CameraRequests: @unchecked Sendable {
+  struct ZoomRequest {
+    let display: Double
+    let smoothly: Bool
+  }
+
+  struct Values {
+    var side: CameraSide?
+    var zoom: ZoomRequest?
+    var exposure: Double?
+    var focus: Focus?
+
+    var hasSettings: Bool { zoom != nil || exposure != nil || focus != nil }
+  }
+
+  private let lock = NSLock()
+  private var values = Values()
+  private var isScheduled = false
+
+  /// 依頼を書き換える。反映を待つ仕事がまだなく、積む必要があるときは true。
+  func update(_ body: (inout Values) -> Void) -> Bool {
+    lock.withLock {
+      body(&values)
+      defer { isScheduled = true }
+      return !isScheduled
+    }
+  }
+
+  func take() -> Values {
+    lock.withLock {
+      defer {
+        values = Values()
+        isScheduled = false
+      }
+      return values
+    }
+  }
+}
+
 /// 映像から背景用のコマを作る。可変の状態は映像を受け取るキューの上だけで触る。
 private final class BackdropMaker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
   @unchecked Sendable
 {
-  private let interval = 1.0 / 15
+  // 30fps のコマに当たって取りこぼさないように、少し短くする。
+  private let interval = 1.0 / 10 - 0.01
   private let yield: @Sendable (Backdrop) -> Void
   private var last = 0.0
   private var isMirrored = false
+  private var isEnabled = true
 
   init(yield: @escaping @Sendable (Backdrop) -> Void) {
     self.yield = yield
@@ -267,12 +341,18 @@ private final class BackdropMaker: NSObject, AVCaptureVideoDataOutputSampleBuffe
     queue.async { self.isMirrored = isMirrored }
   }
 
+  func setEnabled(_ isEnabled: Bool, on queue: DispatchQueue) {
+    queue.async { self.isEnabled = isEnabled }
+  }
+
   func captureOutput(
     _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
     from connection: AVCaptureConnection
   ) {
     let time = sampleBuffer.presentationTimeStamp.seconds
-    guard abs(time - last) >= interval, let buffer = sampleBuffer.imageBuffer else { return }
+    guard isEnabled, abs(time - last) >= interval, let buffer = sampleBuffer.imageBuffer else {
+      return
+    }
     last = time
     // 映像はセンサーの横向きのまま届くので、縦向きに直す。前面は画面と同じく鏡の向きにする。
     if let backdrop = Backdrop(

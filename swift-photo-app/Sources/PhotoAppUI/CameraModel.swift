@@ -23,8 +23,15 @@ public final class CameraModel {
     self.savePhoto = savePhoto
   }
 
+  /// カメラを起こす。画面が出るのを待たずに呼べる。始まったあとに呼んでも何も起きない。
+  public func start() { send(.appeared) }
+
   func send(_ event: CameraEvent) {
     let (next, effects) = reduce(state, event)
+    // 背景は確認画面では見えないので、そのあいだは作らせない。
+    if (next.phase == .viewing) != (state.phase == .viewing) {
+      camera.setBackdropsEnabled(next.phase != .viewing)
+    }
     if next != state { state = next }
     for effect in effects { perform(effect) }
   }
@@ -71,7 +78,7 @@ public final class CameraModel {
 
   private func startCamera() async -> CameraEvent {
     do throws(CameraError) {
-      try await camera.start()
+      try await camera.start(zoom: state.zoom)
       return .cameraStarted
     } catch {
       switch error {

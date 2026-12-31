@@ -132,7 +132,8 @@ public func reduce(
 
   case (.starting, .cameraStarted):
     next.phase = .ready
-    return (next, aim(for: state, from: .back))
+    // 起動の直後に、ゆっくり寄っていく動きを見せない。
+    return (next, aim(for: state, from: .back, smoothly: false))
 
   case (.starting, .cameraDenied):
     next.phase = .denied
@@ -293,9 +294,11 @@ private func zoom(
 }
 
 /// 構図に合わせたカメラの設定。`from` は今つながっているカメラ。
-private func aim(for state: CameraState, from side: CameraSide) -> [CameraEffect] {
+private func aim(
+  for state: CameraState, from side: CameraSide, smoothly: Bool = true
+) -> [CameraEffect] {
   let focus = CameraEffect.setFocus(Focus(point: state.preset.guide.subject, isChosen: false))
-  guard state.preset.side != side else { return [.setZoom(state.zoom), focus] }
+  guard state.preset.side != side else { return [.setZoom(state.zoom, smoothly: smoothly), focus] }
   // 明るさはカメラごとの設定なので、切り替えたら渡し直す。
   return [
     .useCamera(state.preset.side), .setZoom(state.zoom, smoothly: false),

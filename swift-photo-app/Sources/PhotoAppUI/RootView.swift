@@ -19,7 +19,7 @@ public struct RootView: View {
       }
     }
     .animation(.easeOut(duration: 0.2), value: isViewing)
-    .task { model.send(.appeared) }
+    .task { model.start() }
   }
 
   private var isViewing: Bool { model.state.phase == .viewing }

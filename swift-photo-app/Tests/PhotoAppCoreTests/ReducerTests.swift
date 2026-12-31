@@ -15,6 +15,14 @@ struct ReducerTests {
     [.setZoom(preset.zoom), .setFocus(Focus(point: preset.guide.subject, isChosen: false))]
   }
 
+  /// 起動直後の設定。ゆっくり寄らずに、すぐ倍率に合わせる。
+  private func launchAim(_ preset: CompositionPreset) -> [CameraEffect] {
+    [
+      .setZoom(preset.zoom, smoothly: false),
+      .setFocus(Focus(point: preset.guide.subject, isChosen: false)),
+    ]
+  }
+
   /// イベントを順に流し、最後の状態とすべての副作用を返す。
   private func run(
     _ events: [CameraEvent], from initial: CameraState = CameraState()
@@ -32,7 +40,7 @@ struct ReducerTests {
     ])
     #expect(result.state.phase == .ready)
     #expect(result.state.shots == [saved(shot)])
-    #expect(result.effects == [.startCamera] + aim(.cCurve) + [.capture, .save(0, photo)])
+    #expect(result.effects == [.startCamera] + launchAim(.cCurve) + [.capture, .save(0, photo)])
   }
 
   private func saved(_ shot: Shot) -> Shot {
@@ -269,7 +277,20 @@ struct ReducerTests {
   @Test("起動中に選んだ構図の倍率は、カメラの準備ができてから反映する")
   func presetWhileStarting() {
     let result = run([.appeared, .presetSelected(.thirds), .cameraStarted])
-    #expect(result.effects == [.startCamera] + aim(.thirds))
+    #expect(result.effects == [.startCamera] + launchAim(.thirds))
+  }
+
+  @Test("起動の知らせが重なっても、カメラは1度しか起こさない")
+  func appearedTwice() {
+    let result = run([.appeared, .appeared, .cameraStarted, .appeared])
+    #expect(result.effects == [.startCamera] + launchAim(.cCurve))
+    #expect(result.state.phase == .ready)
+  }
+
+  @Test("起動後に構図を変えたときの倍率は、ゆっくり寄る")
+  func zoomSmoothAfterLaunch() {
+    let result = run([.slid(.next)], from: CameraState(phase: .ready))
+    #expect(result.effects == aim(.triangle))
   }
 
   @Test("横スライドは順番に進み、端で止まる")

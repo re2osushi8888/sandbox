@@ -3,10 +3,17 @@ import SwiftUI
 
 /// 料理のタイプを横にスワイプして選ぶダイヤル。中央に来たものが選ばれる。
 /// 並びはデータから作るので、増えても場所は変わらない。
-struct PresetDial: View {
+///
+/// 倍率のピンチなどで親が描き直されても作り直さないように、`Equatable` にしている。
+/// 比べるのは表示に関わる値だけで、`select` は無視する。呼ばれる時点の状態は呼び出し側が自分で読むこと。
+struct PresetDial: View, Equatable {
   let presets: [CompositionPreset]
   let selected: CompositionPreset
   let select: (CompositionPreset.ID) -> Void
+
+  nonisolated static func == (lhs: PresetDial, rhs: PresetDial) -> Bool {
+    lhs.selected == rhs.selected && lhs.presets == rhs.presets
+  }
 
   @State private var centered: CompositionPreset.ID?
   private let itemWidth: CGFloat = 126
@@ -47,8 +54,8 @@ struct PresetDial: View {
     let isSelected = preset == selected
     return HStack(spacing: 7) {
       Group {
-        if let cover = preset.cover {
-          FillImage(image: cover)
+        if let name = preset.coverName {
+          BundledPhoto(name: name, maxPixel: 120)
         } else {
           Circle().fill(Theme.line.opacity(0.2))
             .overlay {

@@ -38,8 +38,7 @@ private struct LightCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      BundledPhotos.image(example.id)
-        .resizable()
+      BundledPhoto(name: example.id, maxPixel: 1200)
         .aspectRatio(3 / 4, contentMode: .fit)
         .overlay { LightDrawing(example: example, showsRay: showsAnswer) }
         .clipShape(.rect(cornerRadius: 18))

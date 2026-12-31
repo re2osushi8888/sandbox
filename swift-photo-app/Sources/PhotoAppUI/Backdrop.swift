@@ -18,7 +18,13 @@ public struct Backdrop: @unchecked Sendable {
     let shrink = CIFilter.lanczosScaleTransform()
     shrink.inputImage = source
     shrink.scale = Float(Self.shortSide / min(extent.width, extent.height))
-    guard let small = shrink.outputImage else { return nil }
+    guard let shrunk = shrink.outputImage else { return nil }
+
+    // 表示のたびに全画面で彩度を変えなくて済むように、縮めた画像のうちに済ませる。
+    let saturate = CIFilter.colorControls()
+    saturate.inputImage = shrunk
+    saturate.saturation = 1.3
+    let small = saturate.outputImage ?? shrunk
 
     let blur = CIFilter.gaussianBlur()
     blur.inputImage = small.clampedToExtent()
@@ -49,7 +55,6 @@ struct BackdropView: View {
             .resizable()
             .interpolation(.high)
             .scaledToFill()
-            .saturation(1.3)
         }
       }
       .overlay(Theme.night.opacity(0.6))
