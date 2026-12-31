@@ -7,7 +7,8 @@ extension Article {
         "窓が横か斜め前に来る席にする", "顔を窓のほうへ少し向けてもらう", "顔をタップしてピントを合わせる",
         "暗いときは、写真の上で指を上へ動かす",
       ],
-      photo: .example(.cafe, index: 0)),
+      photo: .example(.cafe, index: 0),
+      lights: LightExample.person),
     Article(
       id: .faceDistance, mode: .person, title: "顔までの距離",
       body: "顔に近づきすぎると、鼻が大きく写って、印象が変わりやすくなります。\n少し離れて、倍率を上げて撮りましょう。",

@@ -17,7 +17,8 @@ extension Article {
         "窓が横か斜め奥に来る席を選ぶ", "席を選べないときは、お皿を回して試す", "自分の影が料理に落ちない向きにする",
         "強い日差しはカーテン越しにする",
       ],
-      photo: .bundled("parfait")),
+      photo: .bundled("parfait"),
+      lights: LightExample.food),
     Article(
       id: .angles, mode: .food, title: "撮る角度",
       body: "丼やピザのように表面を見せたい料理は真上から撮ります。\nパフェやバーガーのように高さがある料理は、横に近い角度から撮ります。",

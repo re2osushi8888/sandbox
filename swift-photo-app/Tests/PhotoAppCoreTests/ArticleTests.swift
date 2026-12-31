@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 
 @testable import PhotoAppCore
@@ -39,6 +40,19 @@ struct ArticleTests {
       if case .example(let id, _) = article.photo {
         #expect(CompositionPreset.preset(id).mode == article.mode, "\(article.title)")
       }
+    }
+  }
+
+  @Test("光の矢印は写真の中に収まり、影のほうへ向かう")
+  func lightPointsTowardShadow() {
+    let frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+    for light in Article.all.flatMap(\.lights) {
+      let (from, to) = (light.ray.from, light.ray.to)
+      #expect(frame.contains(from) && frame.contains(to), "\(light.id)")
+      let shadow = light.shadow.outline(in: CGSize(width: 1, height: 1)).boundingBox
+      let toShadow = CGPoint(x: shadow.midX - from.x, y: shadow.midY - from.y)
+      let along = (to.x - from.x) * toShadow.x + (to.y - from.y) * toShadow.y
+      #expect(along > 0, "\(light.id)")
     }
   }
 }

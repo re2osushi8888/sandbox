@@ -60,3 +60,5 @@
 | person-profile-up.jpg | Authentic Stock | https://stocksnap.io/photo/beauty-woman-K3V44MLA0J |
 | person-profile-smile.jpg | Matt Moloney | https://stocksnap.io/photo/smiling-woman-YIPAMY1N5F |
 | person-profile-pier.jpg | Matt Moloney | https://stocksnap.io/photo/smiling-woman-PATZOSAXDD |
+| light-cup.jpg | Genaro35 | https://commons.wikimedia.org/wiki/File:Coffee_Cup_on_Modern_Table.jpg |
+| light-latte.jpg | www.Pixel.la Free Stock Photos | https://commons.wikimedia.org/wiki/File:Light-heart-coffee-espresso_(23698558204).jpg |

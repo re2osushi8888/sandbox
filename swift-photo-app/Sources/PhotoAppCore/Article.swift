@@ -27,6 +27,8 @@ public struct Article: Identifiable, Equatable, Sendable {
   public let photo: Photo
   /// 撮り方がひとつに決まるコツだけが持つ。ボタンを押すと、この撮り方に切り替わる。
   public var presetID: CompositionPreset.ID? = nil
+  /// 影から光の向きを読むコラム。光のコツだけが持つ。
+  public var lights: [LightExample] = []
 }
 
 extension Article {
