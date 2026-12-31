@@ -1,34 +1,43 @@
 import CoreGraphics
 import Foundation
 
-/// 撮影した1枚と、そのとき使った構図と倍率。
-public struct Shot: Equatable, Sendable {
+/// 撮影した1枚と、そのとき使った構図と倍率。撮るとすぐ写真アプリへの保存を始める。
+public struct Shot: Equatable, Sendable, Identifiable {
+  public let id: Int
   public let photo: Data
   public let preset: CompositionPreset
   public let zoom: Double
+  public var status: SaveStatus
 
-  public init(photo: Data, preset: CompositionPreset, zoom: Double) {
+  public init(
+    id: Int, photo: Data, preset: CompositionPreset, zoom: Double, status: SaveStatus = .saving
+  ) {
+    self.id = id
     self.photo = photo
     self.preset = preset
     self.zoom = zoom
+    self.status = status
   }
 }
 
 public enum SaveStatus: Equatable, Sendable {
-  case unsaved, saving, saved
+  case saving, saved
   case failed(String)
 }
 
 public struct CameraState: Equatable, Sendable {
   /// セルフタイマーの秒数。選ばせない。
   public static let timerSeconds = 10
+  /// 覚えておく写真の上限。メモリを使いすぎないようにする。
+  public static let maxShots = 20
 
   public enum Phase: Equatable, Sendable {
     case idle, starting, denied, ready, capturing
     /// セルフタイマーの残り秒数。
     case counting(Int)
     case unavailable(String)
-    case reviewing(Shot, SaveStatus)
+    /// 撮った写真を見ている。どの写真かは画面が持つ。
+    case viewing
   }
 
   public var phase: Phase
@@ -39,8 +48,9 @@ public struct CameraState: Equatable, Sendable {
   public var exposure = 0.0
   /// タップで選んだピントの位置。nil なら構図の主役の位置に自動で合わせる。
   public var chosenFocus: CGPoint?
-  /// 最後に写真へ保存した1枚。左下のサムネイルに出す。
-  public var lastSaved: Shot?
+  /// このセッションで撮った写真。新しい順。左下のサムネイルと確認画面に使う。
+  public var shots: [Shot]
+  fileprivate var nextShotID: Int
   /// 撮影に失敗したときなど、ヒントの代わりに出す一言。
   public var notice: String?
   /// 点線を出すか。グリッドは常に出す。構図・モード・写真が変わっても引き継ぐ。
@@ -49,13 +59,14 @@ public struct CameraState: Equatable, Sendable {
   public var usesTimer = false
 
   public init(
-    phase: Phase = .idle, preset: CompositionPreset = .cCurve, lastSaved: Shot? = nil,
+    phase: Phase = .idle, preset: CompositionPreset = .cCurve, shots: [Shot] = [],
     notice: String? = nil
   ) {
     self.phase = phase
     self.preset = preset
     self.zoom = preset.zoom
-    self.lastSaved = lastSaved
+    self.shots = shots
+    self.nextShotID = (shots.map(\.id).max() ?? -1) + 1
     self.notice = notice
   }
 }
@@ -85,11 +96,11 @@ public enum CameraEvent: Equatable, Sendable {
   case becameInactive
   case captured(Data)
   case captureFailed(String)
-  case saveTapped
-  case saved
-  case saveFailed(String)
-  case reviewClosed
-  case lastSavedTapped
+  case saved(Shot.ID)
+  case saveFailed(Shot.ID, String)
+  case saveRetried(Shot.ID)
+  case viewerClosed
+  case lastShotTapped
 }
 
 /// 状態遷移の外側で実行する副作用。
@@ -105,7 +116,7 @@ public enum CameraEffect: Equatable, Sendable {
   /// 背面カメラのとき、画面が見えない人に知らせるためにライトを一瞬つける。
   case blink
   case capture
-  case save(Data)
+  case save(Shot.ID, Data)
 }
 
 /// 状態遷移の本体。副作用は実行せず、値として返すだけの純粋関数。
@@ -132,7 +143,7 @@ public func reduce(
   // 撮影中と確認中は、写っている内容と構図がずれないように切り替えを受け付けない。
   case (.capturing, .presetSelected), (.capturing, .slid), (.capturing, .modeSelected),
     (.counting, .presetSelected), (.counting, .slid), (.counting, .modeSelected),
-    (.reviewing, .presetSelected), (.reviewing, .slid), (.reviewing, .modeSelected):
+    (.viewing, .presetSelected), (.viewing, .slid), (.viewing, .modeSelected):
     break
 
   case (.capturing, .outlineToggled), (.counting, .outlineToggled):
@@ -203,34 +214,49 @@ public func reduce(
     next.notice = nil
     return (next, [.capture])
 
+  // 保存を待たずに次を撮れるように、すぐ待機に戻る。
   case (.capturing, .captured(let photo)):
-    next.phase = .reviewing(Shot(photo: photo, preset: state.preset, zoom: state.zoom), .unsaved)
+    let shot = Shot(id: state.nextShotID, photo: photo, preset: state.preset, zoom: state.zoom)
+    next.nextShotID += 1
+    next.phase = .ready
+    next.shots.insert(shot, at: 0)
+    // 保存が済んでいない写真は消さない。
+    while next.shots.count > CameraState.maxShots,
+      let oldest = next.shots.lastIndex(where: { $0.status == .saved })
+    {
+      next.shots.remove(at: oldest)
+    }
+    return (next, [.save(shot.id, photo)])
 
   case (.capturing, .captureFailed(let message)):
     next.phase = .ready
     next.notice = message
 
-  case (.reviewing(let shot, .unsaved), .saveTapped),
-    (.reviewing(let shot, .failed), .saveTapped):
-    next.phase = .reviewing(shot, .saving)
-    return (next, [.save(shot.photo)])
+  // 保存の結果は、次の写真を撮っていたり見ていたりしても、その写真に反映する。
+  case (_, .saved(let id)):
+    guard let index = state.shots.firstIndex(where: { $0.id == id && $0.status == .saving })
+    else { break }
+    next.shots[index].status = .saved
 
-  case (.reviewing(let shot, .saving), .saved):
-    next.phase = .reviewing(shot, .saved)
-    next.lastSaved = shot
+  case (_, .saveFailed(let id, let message)):
+    guard let index = state.shots.firstIndex(where: { $0.id == id && $0.status == .saving })
+    else { break }
+    next.shots[index].status = .failed(message)
+    next.notice = message
 
-  case (.reviewing(let shot, .saving), .saveFailed(let message)):
-    next.phase = .reviewing(shot, .failed(message))
+  case (_, .saveRetried(let id)):
+    guard let index = state.shots.firstIndex(where: { $0.id == id }),
+      case .failed(let message) = state.shots[index].status
+    else { break }
+    next.shots[index].status = .saving
+    if state.notice == message { next.notice = nil }
+    return (next, [.save(id, state.shots[index].photo)])
 
-  // 保存の結果が次の写真に混ざらないように、保存が終わるまでは閉じない。
-  case (.reviewing(_, .saving), .reviewClosed):
-    break
+  case (.ready, .lastShotTapped):
+    if !state.shots.isEmpty { next.phase = .viewing }
 
-  case (.reviewing, .reviewClosed):
+  case (.viewing, .viewerClosed):
     next.phase = .ready
-
-  case (.ready, .lastSavedTapped):
-    if let shot = state.lastSaved { next.phase = .reviewing(shot, .saved) }
 
   default:
     break

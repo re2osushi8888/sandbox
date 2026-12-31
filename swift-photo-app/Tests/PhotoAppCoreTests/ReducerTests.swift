@@ -7,7 +7,7 @@ import Testing
 struct ReducerTests {
   private let photo = Data([1, 2, 3])
   private var shot: Shot {
-    Shot(photo: photo, preset: .cCurve, zoom: CompositionPreset.cCurve.zoom)
+    Shot(id: 0, photo: photo, preset: .cCurve, zoom: CompositionPreset.cCurve.zoom)
   }
 
   /// 構図を選んだときに送られる、ズームと自動ピントの設定。
@@ -28,11 +28,111 @@ struct ReducerTests {
   @Test("起動から撮影・保存までの一連の流れ")
   func happyPath() {
     let result = run([
-      .appeared, .cameraStarted, .shutterTapped, .captured(photo), .saveTapped, .saved,
+      .appeared, .cameraStarted, .shutterTapped, .captured(photo), .saved(0),
     ])
-    #expect(result.state.phase == .reviewing(shot, .saved))
-    #expect(result.state.lastSaved == shot)
-    #expect(result.effects == [.startCamera] + aim(.cCurve) + [.capture, .save(photo)])
+    #expect(result.state.phase == .ready)
+    #expect(result.state.shots == [saved(shot)])
+    #expect(result.effects == [.startCamera] + aim(.cCurve) + [.capture, .save(0, photo)])
+  }
+
+  private func saved(_ shot: Shot) -> Shot {
+    var shot = shot
+    shot.status = .saved
+    return shot
+  }
+
+  @Test("撮った直後に保存を始め、保存を待たずに次を撮れる")
+  func readyRightAfterCapture() {
+    let captured = run([.shutterTapped, .captured(photo)], from: CameraState(phase: .ready))
+    #expect(captured.state.phase == .ready)
+    #expect(captured.state.shots == [shot])
+    #expect(captured.effects == [.capture, .save(0, photo)])
+
+    let next = run([.shutterTapped], from: captured.state)
+    #expect(next.state.phase == .capturing)
+    #expect(next.effects == [.capture])
+  }
+
+  @Test("古い写真の保存結果は、次の写真を撮っているあいだでもその写真に反映する")
+  func saveResultForOlderShot() {
+    let other = Data([9])
+    let result = run(
+      [.shutterTapped, .captured(photo), .shutterTapped, .captured(other), .shutterTapped],
+      from: CameraState(phase: .ready))
+    #expect(result.state.phase == .capturing)
+    #expect(result.state.shots.map(\.id) == [1, 0])
+
+    let done = run([.saved(0)], from: result.state)
+    #expect(done.state.phase == .capturing)
+    #expect(done.state.shots.map(\.status) == [.saving, .saved])
+
+    let failed = run([.saveFailed(1, "失敗")], from: done.state)
+    #expect(failed.state.phase == .capturing)
+    #expect(failed.state.shots.map(\.status) == [.failed("失敗"), .saved])
+    #expect(failed.state.notice == "失敗")
+  }
+
+  @Test("保存に失敗した写真だけ、やり直せる")
+  func saveFailureAndRetry() {
+    let state = run(
+      [.shutterTapped, .captured(photo), .saveFailed(0, "失敗")], from: CameraState(phase: .ready))
+    #expect(state.state.shots[0].status == .failed("失敗"))
+    #expect(state.state.notice == "失敗")
+
+    let retried = run([.saveRetried(0)], from: state.state)
+    #expect(retried.state.shots[0].status == .saving)
+    #expect(retried.state.notice == nil)
+    #expect(retried.effects == [.save(0, photo)])
+
+    // 保存中や保存済みの写真、ない写真は何もしない。
+    for event in [CameraEvent.saveRetried(0), .saveRetried(5)] {
+      let again = run([event], from: retried.state)
+      #expect(again.state == retried.state)
+      #expect(again.effects.isEmpty)
+    }
+    let done = run([.saved(0), .saveRetried(0)], from: retried.state)
+    #expect(done.state.shots == [saved(shot)])
+    #expect(done.effects.isEmpty)
+  }
+
+  @Test("写真は20枚まで覚え、保存が済んでいない写真は消さない")
+  func shotsAreCapped() {
+    var state = CameraState(phase: .ready)
+    for id in 0..<CameraState.maxShots + 5 {
+      state = run([.shutterTapped, .captured(photo)], from: state).state
+      // 1枚目だけ保存が終わらず、あとは保存できる。
+      if id > 0 { state = run([.saved(id)], from: state).state }
+    }
+    #expect(state.shots.count == CameraState.maxShots)
+    #expect(state.shots.first?.id == CameraState.maxShots + 4)
+    #expect(state.shots.last == shot)
+    #expect(state.shots.last?.status == .saving)
+
+    // 保存中の写真が上限を超えて残っても、新しい写真は入る。
+    var busy = CameraState(phase: .ready)
+    for _ in 0..<CameraState.maxShots + 2 {
+      busy = run([.shutterTapped, .captured(photo)], from: busy).state
+    }
+    #expect(busy.shots.count == CameraState.maxShots + 2)
+  }
+
+  @Test("写真を見る画面は、写真があるときだけ開き、保存中でも閉じられる")
+  func viewerOpenAndClose() {
+    #expect(run([.lastShotTapped], from: CameraState(phase: .ready)).state.phase == .ready)
+
+    let opened = run(
+      [.shutterTapped, .captured(photo), .lastShotTapped], from: CameraState(phase: .ready))
+    #expect(opened.state.phase == .viewing)
+    #expect(opened.state.shots[0].status == .saving)
+    #expect(opened.effects == [.capture, .save(0, photo)])
+
+    let saved = run([.saved(0)], from: opened.state)
+    #expect(saved.state.phase == .viewing)
+    #expect(saved.state.shots == [self.saved(shot)])
+
+    let closed = run([.viewerClosed], from: opened.state)
+    #expect(closed.state.phase == .ready)
+    #expect(run([.viewerClosed], from: closed.state).state == closed.state)
   }
 
   @Test("撮影中にシャッターを連打しても1枚しか撮らない")
@@ -46,10 +146,10 @@ struct ReducerTests {
   func exposurePersists() {
     let result = run(
       [
-        .exposureChanged(9), .slid(.next), .shutterTapped, .captured(photo), .reviewClosed,
+        .exposureChanged(9), .slid(.next), .shutterTapped, .captured(photo),
       ], from: CameraState(phase: .ready))
     #expect(result.state.exposure == 2)
-    #expect(result.effects == [.setExposure(2)] + aim(.triangle) + [.capture])
+    #expect(result.effects == [.setExposure(2)] + aim(.triangle) + [.capture, .save(0, photo)])
   }
 
   @Test("明るさが変わらないときや撮影中は、カメラを操作しない")
@@ -95,10 +195,10 @@ struct ReducerTests {
   @Test("変えた倍率は次の写真でも残り、構図を変えると推奨に戻る")
   func zoomResetsWithPreset() {
     let zoomed = run(
-      [.zoomChanged(2.4), .shutterTapped, .captured(photo), .reviewClosed],
+      [.zoomChanged(2.4), .shutterTapped, .captured(photo)],
       from: CameraState(phase: .ready))
     #expect(zoomed.state.zoom == 2.4)
-    #expect(zoomed.effects == [.setZoom(2.4, smoothly: false), .capture])
+    #expect(zoomed.effects == [.setZoom(2.4, smoothly: false), .capture, .save(0, photo)])
 
     let moved = run([.slid(.next)], from: zoomed.state)
     #expect(moved.state.zoom == CompositionPreset.triangle.zoom)
@@ -195,25 +295,6 @@ struct ReducerTests {
     #expect(result.state.notice == "失敗")
   }
 
-  @Test("保存中は閉じられず、失敗したらやり直せる")
-  func saveFailureAndRetry() {
-    let reviewing = CameraState(phase: .reviewing(shot, .unsaved))
-    #expect(
-      run([.saveTapped, .reviewClosed], from: reviewing).state.phase == .reviewing(shot, .saving))
-
-    let retried = run([.saveTapped, .saveFailed("失敗"), .saveTapped], from: reviewing)
-    #expect(retried.effects == [.save(photo), .save(photo)])
-    #expect(retried.state.lastSaved == nil)
-  }
-
-  @Test("保存済みの写真を開き直しても、二重に保存しない")
-  func reopeningDoesNotSaveAgain() {
-    let result = run(
-      [.lastSavedTapped, .saveTapped], from: CameraState(phase: .ready, lastSaved: shot))
-    #expect(result.state.phase == .reviewing(shot, .saved))
-    #expect(result.effects.isEmpty)
-  }
-
   @Test("モードを選ぶと、そのモードの最初の構図になり、カメラも合わせる")
   func modeSelected() {
     let result = run([.modeSelected(.person)], from: CameraState(phase: .ready))
@@ -235,8 +316,8 @@ struct ReducerTests {
   func modeIgnoredWhileBusy() {
     let capturing = CameraState(phase: .capturing)
     #expect(run([.modeSelected(.landscape)], from: capturing).state == capturing)
-    let reviewing = CameraState(phase: .reviewing(shot, .unsaved))
-    #expect(run([.modeSelected(.landscape)], from: reviewing).state == reviewing)
+    let viewing = CameraState(phase: .viewing, shots: [shot])
+    #expect(run([.modeSelected(.landscape)], from: viewing).state == viewing)
   }
 
   @Test("横スライドは同じモードの中だけを動き、端で止まる")
@@ -274,7 +355,7 @@ struct ReducerTests {
       run(
         [
           .slid(.next), .modeSelected(.landscape), .presetSelected(.road), .shutterTapped,
-          .captured(photo), .reviewClosed,
+          .captured(photo),
         ], from: state
       ).state
     #expect(!state.showsOutline)
@@ -319,7 +400,7 @@ struct ReducerTests {
     #expect(run([.modeSelected(.food)], from: timerReady).state.usesTimer == false)
     #expect(run([.modeSelected(.landscape)], from: timerReady).state.usesTimer == false)
     let again = run(
-      [.shutterTapped] + ticks + [.captured(photo), .reviewClosed], from: timerReady
+      [.shutterTapped] + ticks + [.captured(photo)], from: timerReady
     ).state
     #expect(again.usesTimer)
   }
@@ -364,7 +445,7 @@ struct ReducerTests {
     let result = run([.shutterTapped, .becameInactive], from: timerReady)
     #expect(result.state.phase == .ready)
     #expect(result.effects.suffix(1) == [.stopCountdown])
-    for phase in [CameraState.Phase.ready, .capturing, .reviewing(shot, .unsaved)] {
+    for phase in [CameraState.Phase.ready, .capturing, .viewing] {
       let state = CameraState(phase: phase)
       let step = reduce(state, .becameInactive)
       #expect(step.state == state)
@@ -389,7 +470,7 @@ struct ReducerTests {
     let events: [CameraEvent] = [
       .presetSelected(.cafe), .slid(.next), .modeSelected(.food), .outlineToggled, .timerToggled,
       .zoomChanged(2), .zoomSelected(2), .exposureChanged(1), .focusTapped(CGPoint(x: 0.1, y: 0.1)),
-      .lastSavedTapped, .saveTapped,
+      .lastShotTapped, .viewerClosed,
     ]
     for event in events {
       let step = reduce(counting, event)

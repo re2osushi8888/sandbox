@@ -11,6 +11,8 @@ struct CameraScreen: View {
   @GestureState private var isPinching = false
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var dimsViewfinder = false
 
   private var state: CameraState { model.state }
 
@@ -41,6 +43,14 @@ struct CameraScreen: View {
     .animation(.snappy(duration: 0.3), value: state.preset)
     .sensoryFeedback(.selection, trigger: state.preset)
     .sensoryFeedback(.selection, trigger: state.exposure == 0)
+    .onChange(of: state.phase == .capturing) { _, isCapturing in
+      guard isCapturing else { return }
+      dimsViewfinder = true
+      Task {
+        try? await Task.sleep(for: .milliseconds(100))
+        withAnimation(.easeOut(duration: 0.12)) { dimsViewfinder = false }
+      }
+    }
     .onChange(of: scenePhase) { _, phase in
       if phase != .active { model.send(.becameInactive) }
     }
@@ -74,6 +84,7 @@ struct CameraScreen: View {
           .frame(maxWidth: .infinity, alignment: .trailing)
         }
       }
+      .overlay { Color.black.opacity(dimsViewfinder ? 0.55 : 0).allowsHitTesting(false) }
       .overlay(alignment: .bottom) { countdownNumber }
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("viewfinder")
@@ -220,19 +231,9 @@ struct CameraScreen: View {
   }
 
   private var outlineToggle: some View {
-    Button {
-      model.send(.outlineToggled)
-    } label: {
-      Image(systemName: state.showsOutline ? "circle.dashed" : "circle.slash")
-        .font(.system(size: 18, weight: .semibold))
-        .foregroundStyle(state.showsOutline ? Theme.accent : Theme.line)
-        .frame(width: 36, height: 36)
-        .glassCapsule()
-        .frame(width: 44, height: 44)
-        .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(state.showsOutline ? "線を隠す" : "線を表示")
+    OutlineToggleButton(
+      isOn: state.showsOutline, label: state.showsOutline ? "線を隠す" : "線を表示"
+    ) { model.send(.outlineToggled) }
   }
 
   private var zoomButtons: some View {
@@ -289,11 +290,11 @@ struct CameraScreen: View {
   private var shutterRow: some View {
     ZStack {
       HStack {
-        lastSavedButton.locked(isCounting)
+        latestShotButton.locked(isCounting)
         Spacer()
         HStack(spacing: 0) {
-          sheetButton("作例", systemImage: "photo.on.rectangle") { showsExamples = true }
-          sheetButton("コツ", systemImage: "book") { showsTips = true }
+          SheetButton(title: "作例", systemImage: "photo.on.rectangle") { showsExamples = true }
+          SheetButton(title: "コツ", systemImage: "book") { showsTips = true }
         }
         .padding(.horizontal, 6)
         .glassCapsule()
@@ -336,37 +337,48 @@ struct CameraScreen: View {
     .accessibilityLabel(state.usesTimer ? "セルフタイマーをやめる" : "セルフタイマーを使う")
   }
 
-  private func sheetButton(
-    _ title: String, systemImage: String, action: @escaping () -> Void
-  ) -> some View {
-    Button(action: action) {
-      VStack(spacing: 5) {
-        Image(systemName: systemImage)
-          .font(.system(size: 20))
-          .frame(height: 24)
-        Text(title).font(.system(size: 12, weight: .medium))
+  /// 新しい写真は、小さく弾むように出す。
+  private var latestShotButton: some View {
+    ZStack {
+      if let shot = state.shots.first {
+        Button {
+          model.send(.lastShotTapped)
+        } label: {
+          ShotImage(photo: shot.photo, maxPixel: 400)
+            .frame(width: 56, height: 56)
+            .clipShape(.rect(cornerRadius: 12))
+            .overlay(
+              RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line.opacity(0.5))
+            )
+            .overlay(alignment: .topTrailing) {
+              if case .failed = shot.status { failureBadge }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("撮った写真を見る")
+        .id(shot.id)
+        .transition(
+          reduceMotion
+            ? .identity
+            : .asymmetric(
+              insertion: .scale(scale: 0.6).combined(with: .opacity), removal: .identity)
+        )
       }
-      .frame(width: 54, height: 56)
-      .contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
-    .accessibilityLabel(title)
+    .frame(width: 56, height: 56)
+    .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: state.shots.first?.id)
+    .sensoryFeedback(.success, trigger: state.shots.first?.status) { _, new in new == .saved }
   }
 
-  @ViewBuilder private var lastSavedButton: some View {
-    if let shot = state.lastSaved {
-      Button {
-        model.send(.lastSavedTapped)
-      } label: {
-        ShotImage(photo: shot.photo, maxPixel: 400)
-          .frame(width: 56, height: 56)
-          .clipShape(.rect(cornerRadius: 12))
-          .overlay(
-            RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line.opacity(0.5)))
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel("最後に保存した写真")
-    }
+  private var failureBadge: some View {
+    Image(systemName: "exclamationmark")
+      .font(.system(size: 11, weight: .heavy))
+      .foregroundStyle(Theme.ink)
+      .frame(width: 20, height: 20)
+      .background(Theme.accent, in: Circle())
+      .overlay(Circle().strokeBorder(Theme.night, lineWidth: 2))
+      .offset(x: 6, y: -6)
+      .accessibilityLabel("保存できませんでした")
   }
 
   private var shutterButton: some View {
@@ -398,7 +410,7 @@ struct CameraScreen: View {
 
   private var showsGuide: Bool {
     switch state.phase {
-    case .denied, .unavailable, .reviewing: false
+    case .denied, .unavailable, .viewing: false
     case .idle, .starting, .ready, .capturing, .counting: true
     }
   }

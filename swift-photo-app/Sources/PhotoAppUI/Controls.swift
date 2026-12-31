@@ -1,0 +1,46 @@
+import SwiftUI
+
+/// アイコンの下に短いラベルを置いた、下の帯のボタン。
+struct SheetButton: View {
+  let title: String
+  let systemImage: String
+  /// 読み上げがラベルと違うときだけ指定する。
+  var accessibilityLabel: String?
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      VStack(spacing: 5) {
+        Image(systemName: systemImage)
+          .font(.system(size: 20))
+          .frame(height: 24)
+        Text(title).font(.system(size: 12, weight: .medium))
+      }
+      .frame(width: 54, height: 56)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(accessibilityLabel ?? title)
+  }
+}
+
+/// アシスト線を出すか隠すかの切り替え。
+struct OutlineToggleButton: View {
+  let isOn: Bool
+  let label: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: isOn ? "circle.dashed" : "circle.slash")
+        .font(.system(size: 18, weight: .semibold))
+        .foregroundStyle(isOn ? Theme.accent : Theme.line)
+        .frame(width: 36, height: 36)
+        .glassCapsule()
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(label)
+  }
+}

@@ -12,19 +12,15 @@ public struct RootView: View {
     ZStack {
       Theme.night
       CameraScreen(model: model)
-        .accessibilityHidden(isReviewing)
-      if case .reviewing(let shot, let status) = model.state.phase {
-        ReviewScreen(
-          shot: shot, status: status, showsOutline: model.state.showsOutline, send: model.send
-        )
-        .transition(.opacity)
+        .accessibilityHidden(isViewing)
+      if isViewing {
+        ShotViewer(shots: model.state.shots, send: model.send)
+          .transition(.opacity)
       }
     }
-    .animation(.easeOut(duration: 0.2), value: isReviewing)
+    .animation(.easeOut(duration: 0.2), value: isViewing)
     .task { model.send(.appeared) }
   }
 
-  private var isReviewing: Bool {
-    if case .reviewing = model.state.phase { true } else { false }
-  }
+  private var isViewing: Bool { model.state.phase == .viewing }
 }

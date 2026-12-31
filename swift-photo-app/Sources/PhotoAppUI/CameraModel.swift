@@ -64,8 +64,8 @@ public final class CameraModel {
       camera.blink()
     case .capture:
       Task { send(await capture()) }
-    case .save(let photo):
-      Task { send(await save(photo)) }
+    case .save(let id, let photo):
+      Task { send(await save(id, photo)) }
     }
   }
 
@@ -91,14 +91,14 @@ public final class CameraModel {
     }
   }
 
-  private func save(_ photo: Data) async -> CameraEvent {
+  private func save(_ id: Shot.ID, _ photo: Data) async -> CameraEvent {
     do {
       try await savePhoto(photo)
-      return .saved
+      return .saved(id)
     } catch let error as PhotoLibraryError {
-      return .saveFailed(error.localizedDescription)
+      return .saveFailed(id, error.localizedDescription)
     } catch {
-      return .saveFailed("保存できませんでした")
+      return .saveFailed(id, "保存できませんでした")
     }
   }
 }
