@@ -50,6 +50,11 @@ struct PresetDial: View {
           FillImage(image: cover)
         } else {
           Circle().fill(Theme.line.opacity(0.2))
+            .overlay {
+              if let symbol = preset.coverSymbol {
+                Image(systemName: symbol).font(.system(size: 12))
+              }
+            }
         }
       }
       .frame(width: 28, height: 28)

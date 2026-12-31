@@ -5,7 +5,7 @@ public struct Article: Identifiable, Equatable, Sendable {
     case subject, cleanup, windowLight, angles, hands, ramen
     case yellowLight, glossAndCut, distance, zoomQuality, brightness
     // 人物
-    case faceLight, faceDistance, cameraHeight, behindHead, calling
+    case faceLight, faceDistance, cameraHeight, behindHead, calling, selfie, groupSelfie, viewSelfie
     // 風景
     case horizonPosition, nearObject, skyBrightness, straightBuilding, zoomChoice
   }
@@ -16,6 +16,8 @@ public struct Article: Identifiable, Equatable, Sendable {
     case bundled(String)
     /// 構図の作例の何枚目か。作例が足りなければ1枚目、1枚もなければ写真なしになる。
     case example(CompositionPreset.ID, index: Int)
+    /// 合う写真がないときに、写真の代わりに出す SF Symbols の絵。
+    case symbol(String)
   }
 
   public let id: ID
@@ -47,6 +49,8 @@ extension Article {
     case .example(let presetID, let index):
       let examples = CompositionPreset.preset(presetID).examples
       return (examples.indices.contains(index) ? examples[index] : examples.first)?.id
+    case .symbol:
+      return nil
     }
   }
 }

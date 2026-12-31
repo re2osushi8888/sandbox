@@ -61,6 +61,9 @@ extension CompositionPreset {
     case .withView: PersonContent.withView.examples
     case .faceCloseup: PersonContent.faceCloseup.examples
     case .profile: PersonContent.profile.examples
+    case .selfie: PersonContent.selfie.examples
+    case .groupSelfie: PersonContent.groupSelfie.examples
+    case .viewSelfie: PersonContent.viewSelfie.examples
     case .horizon: LandscapeContent.horizon.examples
     case .road: LandscapeContent.road.examples
     case .reflection: LandscapeContent.reflection.examples

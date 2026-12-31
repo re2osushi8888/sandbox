@@ -12,6 +12,7 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
   private let backdropMaker: BackdropMaker
   public let backdrops: AsyncStream<Backdrop>
   private var device: AVCaptureDevice?
+  private var side = CameraSide.back
   private var receivers: [Int64: PhotoReceiver] = [:]
 
   public init() {
@@ -39,6 +40,28 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
       }
     }
     if let failure { throw failure }
+  }
+
+  public func use(_ side: CameraSide) {
+    queue.async {
+      guard side != self.side, self.device != nil, let camera = Self.camera(side),
+        let input = try? AVCaptureDeviceInput(device: camera)
+      else { return }
+      self.session.beginConfiguration()
+      defer { self.session.commitConfiguration() }
+      let previous = self.session.inputs
+      previous.forEach(self.session.removeInput)
+      guard self.session.canAddInput(input) else {
+        previous.forEach(self.session.addInput)
+        self.keepPortrait()
+        return
+      }
+      self.session.addInput(input)
+      self.keepPortrait()
+      self.device = camera
+      self.side = side
+      self.backdropMaker.setMirrored(side == .front, on: self.framesQueue)
+    }
   }
 
   public func setZoom(display: Double, smoothly: Bool) {
@@ -80,19 +103,50 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
         let focusMode: AVCaptureDevice.FocusMode =
           focus.isChosen ? .autoFocus : .continuousAutoFocus
         if device.isFocusPointOfInterestSupported, device.isFocusModeSupported(focusMode) {
-          device.focusPointOfInterest = focus.devicePoint
+          device.focusPointOfInterest = focus.devicePoint(for: self.side)
           device.focusMode = focusMode
         }
         if device.isExposurePointOfInterestSupported,
           device.isExposureModeSupported(.continuousAutoExposure)
         {
-          device.exposurePointOfInterest = focus.devicePoint
+          device.exposurePointOfInterest = focus.devicePoint(for: self.side)
           device.exposureMode = .continuousAutoExposure
         }
         device.isSubjectAreaChangeMonitoringEnabled = focus.isChosen
       }
     #endif
   }
+
+  public func blink() {
+    #if os(iOS)
+      queue.async {
+        guard let device = self.device, device.hasTorch, device.isTorchAvailable,
+          Self.setTorch(.on, on: device)
+        else { return }
+        // 消し忘れるとつきっぱなしになるので、消せるまで少し間をあけて繰り返す。
+        self.turnOffTorch(device, retries: 5)
+      }
+    #endif
+  }
+
+  #if os(iOS)
+    private func turnOffTorch(_ device: AVCaptureDevice, retries: Int) {
+      queue.asyncAfter(deadline: .now() + 0.1) {
+        if !Self.setTorch(.off, on: device), retries > 0 {
+          self.turnOffTorch(device, retries: retries - 1)
+        }
+      }
+    }
+
+    private static func setTorch(_ mode: AVCaptureDevice.TorchMode, on device: AVCaptureDevice)
+      -> Bool
+    {
+      guard (try? device.lockForConfiguration()) != nil else { return false }
+      defer { device.unlockForConfiguration() }
+      device.torchMode = mode
+      return true
+    }
+  #endif
 
   public var sceneChanges: AsyncStream<Void> {
     #if os(iOS)
@@ -141,7 +195,7 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
 
   private func configure() throws {
     guard device == nil else { return }
-    guard let camera = Self.backCamera() else {
+    guard let camera = Self.camera(.back) else {
       throw CameraError.unavailable("カメラが見つかりません")
     }
     let input = try AVCaptureDeviceInput(device: camera)
@@ -159,12 +213,7 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
     }
     session.addOutput(output)
 
-    // アプリは縦向き固定なので、写真も常に縦向きで記録する。
-    if let connection = output.connection(with: .video),
-      connection.isVideoRotationAngleSupported(90)
-    {
-      connection.videoRotationAngle = 90
-    }
+    keepPortrait()
 
     // 背景は飾りなので、使えない機種では敷かずに撮影だけ続ける。
     if session.canAddOutput(frames) {
@@ -175,9 +224,21 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
     device = camera
   }
 
-  /// レンズを自動で切り替えられる仮想カメラを優先する。近づくとマクロにも切り替わる。
-  private static func backCamera() -> AVCaptureDevice? {
+  /// アプリは縦向き固定なので、写真も常に縦向きで記録する。カメラをつなぎ直すたびに設定が要る。
+  private func keepPortrait() {
+    if let connection = output.connection(with: .video),
+      connection.isVideoRotationAngleSupported(90)
+    {
+      connection.videoRotationAngle = 90
+    }
+  }
+
+  /// 背面では、レンズを自動で切り替えられる仮想カメラを優先する。近づくとマクロにも切り替わる。
+  private static func camera(_ side: CameraSide) -> AVCaptureDevice? {
     #if os(iOS)
+      if side == .front {
+        return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
+      }
       let types: [AVCaptureDevice.DeviceType] = [
         .builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera,
       ]
@@ -189,16 +250,21 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
   }
 }
 
-/// 映像から背景用のコマを作る。`last` は映像を受け取るキューの上だけで触る。
+/// 映像から背景用のコマを作る。可変の状態は映像を受け取るキューの上だけで触る。
 private final class BackdropMaker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
   @unchecked Sendable
 {
   private let interval = 1.0 / 15
   private let yield: @Sendable (Backdrop) -> Void
   private var last = 0.0
+  private var isMirrored = false
 
   init(yield: @escaping @Sendable (Backdrop) -> Void) {
     self.yield = yield
+  }
+
+  func setMirrored(_ isMirrored: Bool, on queue: DispatchQueue) {
+    queue.async { self.isMirrored = isMirrored }
   }
 
   func captureOutput(
@@ -208,8 +274,10 @@ private final class BackdropMaker: NSObject, AVCaptureVideoDataOutputSampleBuffe
     let time = sampleBuffer.presentationTimeStamp.seconds
     guard abs(time - last) >= interval, let buffer = sampleBuffer.imageBuffer else { return }
     last = time
-    // 映像はセンサーの横向きのまま届くので、縦向きに直す。
-    if let backdrop = Backdrop(CIImage(cvPixelBuffer: buffer).oriented(.right)) {
+    // 映像はセンサーの横向きのまま届くので、縦向きに直す。前面は画面と同じく鏡の向きにする。
+    if let backdrop = Backdrop(
+      CIImage(cvPixelBuffer: buffer).oriented(isMirrored ? .leftMirrored : .right))
+    {
       yield(backdrop)
     }
   }

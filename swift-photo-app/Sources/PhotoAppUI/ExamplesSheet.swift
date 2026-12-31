@@ -13,7 +13,7 @@ struct ExamplesSheet: View {
         Text("\(preset.name)の作例")
           .font(.system(size: 24, weight: .bold))
         Spacer()
-        guideToggle
+        if !preset.examples.isEmpty { guideToggle }
       }
       .padding(.horizontal, 21)
       .padding(.top, 34)

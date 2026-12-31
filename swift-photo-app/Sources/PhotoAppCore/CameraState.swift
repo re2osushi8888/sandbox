@@ -20,8 +20,13 @@ public enum SaveStatus: Equatable, Sendable {
 }
 
 public struct CameraState: Equatable, Sendable {
+  /// セルフタイマーの秒数。選ばせない。
+  public static let timerSeconds = 10
+
   public enum Phase: Equatable, Sendable {
     case idle, starting, denied, ready, capturing
+    /// セルフタイマーの残り秒数。
+    case counting(Int)
     case unavailable(String)
     case reviewing(Shot, SaveStatus)
   }
@@ -40,6 +45,8 @@ public struct CameraState: Equatable, Sendable {
   public var notice: String?
   /// 点線を出すか。グリッドは常に出す。構図・モード・写真が変わっても引き継ぐ。
   public var showsOutline = true
+  /// セルフタイマーを使うか。人物モードだけで使い、モードを出たら切る。構図や写真が変わっても引き継ぐ。
+  public var usesTimer = false
 
   public init(
     phase: Phase = .idle, preset: CompositionPreset = .cCurve, lastSaved: Shot? = nil,
@@ -63,6 +70,7 @@ public enum CameraEvent: Equatable, Sendable {
   /// そのモードの最初の構図を選ぶ。
   case modeSelected(ShootingMode)
   case outlineToggled
+  case timerToggled
   case slid(SlideDirection)
   case zoomChanged(Double)
   case zoomSelected(Double)
@@ -71,6 +79,10 @@ public enum CameraEvent: Equatable, Sendable {
   /// 写している場所が大きく変わった。
   case sceneChanged
   case shutterTapped
+  /// セルフタイマーが1秒進んだ。
+  case countdownTicked
+  /// アプリが前面から離れた。
+  case becameInactive
   case captured(Data)
   case captureFailed(String)
   case saveTapped
@@ -83,10 +95,15 @@ public enum CameraEvent: Equatable, Sendable {
 /// 状態遷移の外側で実行する副作用。
 public enum CameraEffect: Equatable, Sendable {
   case startCamera
+  case useCamera(CameraSide)
   /// 指の動きに追従させるときは `smoothly` を false にして、すぐに反映する。
   case setZoom(Double, smoothly: Bool = true)
   case setExposure(Double)
   case setFocus(Focus)
+  case startCountdown
+  case stopCountdown
+  /// 背面カメラのとき、画面が見えない人に知らせるためにライトを一瞬つける。
+  case blink
   case capture
   case save(Data)
 }
@@ -104,7 +121,7 @@ public func reduce(
 
   case (.starting, .cameraStarted):
     next.phase = .ready
-    return (next, aim(for: state))
+    return (next, aim(for: state, from: .back))
 
   case (.starting, .cameraDenied):
     next.phase = .denied
@@ -114,10 +131,11 @@ public func reduce(
 
   // 撮影中と確認中は、写っている内容と構図がずれないように切り替えを受け付けない。
   case (.capturing, .presetSelected), (.capturing, .slid), (.capturing, .modeSelected),
+    (.counting, .presetSelected), (.counting, .slid), (.counting, .modeSelected),
     (.reviewing, .presetSelected), (.reviewing, .slid), (.reviewing, .modeSelected):
     break
 
-  case (.capturing, .outlineToggled):
+  case (.capturing, .outlineToggled), (.counting, .outlineToggled):
     break
 
   case (_, .outlineToggled):
@@ -139,7 +157,8 @@ public func reduce(
 
   case (.ready, .zoomChanged(let value)):
     return zoom(
-      to: Zoom.normalized(value, recommended: state.preset.zoom), in: state, smoothly: false)
+      to: Zoom.normalized(value, recommended: state.preset.zoom, side: state.preset.side),
+      in: state, smoothly: false)
 
   case (.ready, .zoomSelected(let value)):
     return zoom(to: value, in: state)
@@ -152,10 +171,32 @@ public func reduce(
     next.chosenFocus = point
     return (next, [.setFocus(Focus(point: point, isChosen: true))])
 
-  case (.ready, .sceneChanged):
+  // 撮られる人がフレームに入ってくるので、数えているあいだも自動に戻す。
+  case (.ready, .sceneChanged), (.counting, .sceneChanged):
     guard state.chosenFocus != nil else { break }
     next.chosenFocus = nil
     return (next, [.setFocus(Focus(point: state.preset.guide.subject, isChosen: false))])
+
+  case (.ready, .timerToggled):
+    guard state.preset.mode == .person else { break }
+    next.usesTimer.toggle()
+
+  case (.ready, .shutterTapped) where state.usesTimer:
+    next.phase = .counting(CameraState.timerSeconds)
+    next.notice = nil
+    return (next, [.startCountdown] + blink(state, remaining: CameraState.timerSeconds))
+
+  case (.counting(let remaining), .countdownTicked):
+    guard remaining > 1 else {
+      next.phase = .capturing
+      return (next, [.stopCountdown, .capture])
+    }
+    next.phase = .counting(remaining - 1)
+    return (next, blink(state, remaining: remaining - 1))
+
+  case (.counting, .shutterTapped), (.counting, .becameInactive):
+    next.phase = .ready
+    return (next, [.stopCountdown])
 
   case (.ready, .shutterTapped):
     next.phase = .capturing
@@ -206,7 +247,14 @@ private func select(
   next.zoom = preset.zoom
   next.notice = nil
   next.chosenFocus = nil
-  return (next, state.phase == .ready ? aim(for: next) : [])
+  // 料理の写真がタイマーで遅れないように、人物モードを出たら切る。
+  if preset.mode != .person { next.usesTimer = false }
+  return (next, state.phase == .ready ? aim(for: next, from: state.preset.side) : [])
+}
+
+/// 残り3秒以上のあいだだけ光らせる。最後の2秒は光らせず、露出が落ち着くのを待ち、光が止まったら撮る合図にする。
+private func blink(_ state: CameraState, remaining: Int) -> [CameraEffect] {
+  remaining >= 3 && state.preset.side == .back ? [.blink] : []
 }
 
 private func zoom(
@@ -218,10 +266,13 @@ private func zoom(
   return (next, [.setZoom(value, smoothly: smoothly)])
 }
 
-/// 構図に合わせたカメラの設定。
-private func aim(for state: CameraState) -> [CameraEffect] {
-  [
-    .setZoom(state.zoom),
-    .setFocus(Focus(point: state.preset.guide.subject, isChosen: false)),
+/// 構図に合わせたカメラの設定。`from` は今つながっているカメラ。
+private func aim(for state: CameraState, from side: CameraSide) -> [CameraEffect] {
+  let focus = CameraEffect.setFocus(Focus(point: state.preset.guide.subject, isChosen: false))
+  guard state.preset.side != side else { return [.setZoom(state.zoom), focus] }
+  // 明るさはカメラごとの設定なので、切り替えたら渡し直す。
+  return [
+    .useCamera(state.preset.side), .setZoom(state.zoom, smoothly: false),
+    .setExposure(state.exposure), focus,
   ]
 }

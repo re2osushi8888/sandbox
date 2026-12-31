@@ -30,8 +30,12 @@ struct GuideOverlay: View {
   let guide: Guide
   var lineWidth: CGFloat = 3
   var showsOutline = true
+  /// 撮った写真に重ねるときの、写した側。前面は写真が鏡の向きではないので、線を反転する。
+  var side = CameraSide.back
 
   var body: some View {
-    GuideDrawing(lineWidth: lineWidth, showsOutline: showsOutline) { guide.outline(in: $0) }
+    GuideDrawing(lineWidth: lineWidth, showsOutline: showsOutline) {
+      guide.outline(in: $0, side: side)
+    }
   }
 }

@@ -1,7 +1,7 @@
 # 作例写真の出典
 
 `Sources/PhotoAppUI/Resources/Examples/` の写真は、すべて CC0（クレジット表記不要、商用利用可）。
-3:4 に切り抜いて使っている。ライセンスは Openverse と Wikimedia Commons の登録情報、StockSnap の各写真ページの表示による（2026年12月に確認）。
+3:4 に切り抜いて使っている。ライセンスは Openverse と Wikimedia Commons の登録情報、StockSnap と pxhere の各写真ページの表示による（2026年12月に確認）。
 人物の写真は、切り抜きと縮小だけで、人は加工していない。
 
 | ファイル | 撮影者 | 出典 |
@@ -62,3 +62,5 @@
 | person-profile-pier.jpg | Matt Moloney | https://stocksnap.io/photo/smiling-woman-PATZOSAXDD |
 | light-cup.jpg | Genaro35 | https://commons.wikimedia.org/wiki/File:Coffee_Cup_on_Modern_Table.jpg |
 | light-latte.jpg | www.Pixel.la Free Stock Photos | https://commons.wikimedia.org/wiki/File:Light-heart-coffee-espresso_(23698558204).jpg |
+| person-selfie-smile.jpg | 記載なし（CC0-Photographers） | https://pxhere.com/en/photo/750013 |
+| person-selfie-scarf.jpg | 記載なし（CC0-Photographers） | https://pxhere.com/en/photo/642877 |

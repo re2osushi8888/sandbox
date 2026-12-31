@@ -87,4 +87,48 @@ enum PersonContent {
         id: "person-profile-pier", caption: "遠くを見る横顔は、見ている先を広く残す",
         mark: .circle(center: CGPoint(x: 0.33, y: 0.46), radius: 0.2)),
     ])
+
+  static let selfie = PresetContent(
+    effect: "顔を上のほうの真ん中に置くと、表情が伝わり、後ろの景色も残ります。",
+    subjects: "ひとりの旅先、カフェでのひととき、髪型や服を見せたいとき",
+    steps: ["腕をのばして、顔を点線の円に入れる", "目の高さか、少し上に構える", "画面ではなく、上のレンズを見る", "窓や空の明るいほうを向く"],
+    examples: [
+      // 1枚目は一覧の小さな写真にも使うので、顔が真ん中にあるものにする。
+      Example(
+        id: "person-facecloseup-hair", caption: "少し上から撮ると、目が大きく見える",
+        mark: .circle(center: CGPoint(x: 0.59, y: 0.41), radius: 0.22)),
+      Example(
+        id: "person-selfie-smile", caption: "レンズを見て笑うと、目が合う写真になる",
+        mark: .circle(center: CGPoint(x: 0.6, y: 0.25), radius: 0.22)),
+      Example(
+        id: "person-selfie-scarf", caption: "顔を上のほうに置くと、服と後ろの景色も入る",
+        mark: .circle(center: CGPoint(x: 0.5, y: 0.28), radius: 0.18)),
+    ])
+
+  static let groupSelfie = PresetContent(
+    effect: "顔を点線の中に集めると、端の人が切れず、全員の表情が伝わります。",
+    subjects: "友だちや家族との旅先、カフェでの集まり、記念の写真",
+    steps: [
+      "全員の顔を点線の中に集めて、大きさをそろえる", "背の高い人は後ろ、低い人は前に並ぶ", "スマホを立てて置き、タイマーで少し下がる",
+      "全員でレンズを見る",
+    ],
+    examples: [])
+
+  static let viewSelfie = PresetContent(
+    effect: "顔を左に寄せると、反対側に景色が広がって、どこで撮ったかが伝わります。",
+    subjects: "海や展望台、古い街並みなど、旅先の景色の前でのひとり",
+    steps: [
+      "顔を左の点線の円に入れる", "右側に景色を入れる", "スマホを立てて置き、タイマーで少し下がると景色が広く入る",
+      "空が真っ白なら、写真の上で指を少し下へ動かす",
+    ],
+    examples: [
+      Example(
+        id: "person-withview-rock", caption: "人は小さくていい。海と空を広く残す",
+        mark: .box(
+          center: CGPoint(x: 0.74, y: 0.47), size: CGSize(width: 0.17, height: 0.29), degrees: 0)),
+      Example(
+        id: "person-withview-arch", caption: "人を片側に置いて、遺跡の窓から景色を見せる",
+        mark: .box(
+          center: CGPoint(x: 0.74, y: 0.7), size: CGSize(width: 0.24, height: 0.5), degrees: 0)),
+    ])
 }

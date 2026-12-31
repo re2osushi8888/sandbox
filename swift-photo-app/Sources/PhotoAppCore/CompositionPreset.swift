@@ -2,7 +2,7 @@
 public struct CompositionPreset: Identifiable, Equatable, Sendable {
   public enum ID: String, CaseIterable, Sendable {
     case cCurve, triangle, centered, drink, long, closeup, thirds
-    case cafe, fullBody, withView, faceCloseup, profile
+    case cafe, fullBody, withView, faceCloseup, profile, selfie, groupSelfie, viewSelfie
     case horizon, road, reflection, building, foreground
   }
 
@@ -22,6 +22,8 @@ public struct CompositionPreset: Identifiable, Equatable, Sendable {
   public let subjects: String
   /// 撮るときの手順。
   public let steps: [String]
+  /// 使うカメラ。この撮り方を選ぶと、自動で切り替わる。
+  public var side = CameraSide.back
 }
 
 extension CompositionPreset {
@@ -81,7 +83,8 @@ extension CompositionPreset {
 
   /// 人物モードの選択肢。
   public static let person: [CompositionPreset] = [
-    cafe, fullBody, withView, faceCloseup, profile,
+    cafe, fullBody, withView, faceCloseup, profile, selfie,
+    groupSelfie, viewSelfie,
   ]
 
   public static let cafe = CompositionPreset(
@@ -101,6 +104,17 @@ extension CompositionPreset {
   public static let profile = CompositionPreset(
     id: .profile, mode: .person, name: "横顔", technique: "余白構図", guide: .profile, zoom: 2,
     hint: "横顔を点線に入れて、見ている先をあける", content: PersonContent.profile)
+  public static let selfie = CompositionPreset(
+    id: .selfie, mode: .person, name: "自撮り", technique: "日の丸構図", guide: .selfie, zoom: 1,
+    hint: "顔を点線の円に入れて、上のレンズを見る", content: PersonContent.selfie, side: .front)
+  public static let groupSelfie = CompositionPreset(
+    id: .groupSelfie, mode: .person, name: "みんなで自撮り", technique: "集合構図",
+    guide: .groupSelfie, zoom: 1,
+    hint: "みんなの顔を点線の中に集める", content: PersonContent.groupSelfie, side: .front)
+  public static let viewSelfie = CompositionPreset(
+    id: .viewSelfie, mode: .person, name: "景色と自撮り", technique: "三分割構図",
+    guide: .viewSelfie, zoom: 1,
+    hint: "顔を点線に入れて、反対側に景色を入れる", content: PersonContent.viewSelfie, side: .front)
 
   /// 風景モードの選択肢。
   public static let landscape: [CompositionPreset] = [
@@ -145,11 +159,11 @@ extension CompositionPreset {
 
   fileprivate init(
     id: ID, mode: ShootingMode, name: String, technique: String, guide: Guide, zoom: Double,
-    hint: String, content: PresetContent
+    hint: String, content: PresetContent, side: CameraSide = .back
   ) {
     self.init(
       id: id, mode: mode, name: name, technique: technique, guide: guide, zoom: zoom, hint: hint,
-      effect: content.effect, subjects: content.subjects, steps: content.steps)
+      effect: content.effect, subjects: content.subjects, steps: content.steps, side: side)
   }
 }
 
@@ -173,6 +187,11 @@ public enum ShootingMode: CaseIterable, Sendable {
     case .landscape: CompositionPreset.landscape
     }
   }
+}
+
+/// 画面の裏と表、どちらのカメラで撮るか。
+public enum CameraSide: Sendable {
+  case back, front
 }
 
 public enum SlideDirection: Sendable {

@@ -10,6 +10,7 @@ struct CameraScreen: View {
   @GestureState private var isDragging = false
   @GestureState private var isPinching = false
   @Environment(\.openURL) private var openURL
+  @Environment(\.scenePhase) private var scenePhase
 
   private var state: CameraState { model.state }
 
@@ -22,9 +23,11 @@ struct CameraScreen: View {
         // 操作する指の近くで読めるように、ダイヤルのすぐ上に出す。
         hint.padding(.horizontal, 14)
         controlRow.padding(.horizontal, 14)
+          .locked(isCounting)
         PresetDial(presets: state.preset.mode.presets, selected: state.preset) {
           model.send(.presetSelected($0))
         }
+        .locked(isCounting)
         // モードが変わったら作り直して、最初の構図を中央に置く。
         .id(state.preset.mode)
         // 余った高さはシャッターの上下に分け、写真とヒントの間だけが広く空かないようにする。
@@ -38,6 +41,9 @@ struct CameraScreen: View {
     .animation(.snappy(duration: 0.3), value: state.preset)
     .sensoryFeedback(.selection, trigger: state.preset)
     .sensoryFeedback(.selection, trigger: state.exposure == 0)
+    .onChange(of: scenePhase) { _, phase in
+      if phase != .active { model.send(.becameInactive) }
+    }
     .sheet(isPresented: $showsExamples) { ExamplesSheet(preset: state.preset) }
     .sheet(isPresented: $showsTips) {
       TipsSheet(mode: state.preset.mode) { presetID in
@@ -68,6 +74,7 @@ struct CameraScreen: View {
           .frame(maxWidth: .infinity, alignment: .trailing)
         }
       }
+      .overlay(alignment: .bottom) { countdownNumber }
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("viewfinder")
       .contentShape(Rectangle())
@@ -78,7 +85,22 @@ struct CameraScreen: View {
           model.send(
             .focusTapped(
               CGPoint(x: tap.location.x / proxy.size.width, y: tap.location.y / proxy.size.height)))
-        })
+        }
+      )
+      .allowsHitTesting(!isCounting)
+    }
+  }
+
+  /// 数秒離れた場所からでも読めるように大きく出す。顔にかからないよう、写真の下に寄せる。
+  @ViewBuilder private var countdownNumber: some View {
+    if case .counting(let remaining) = state.phase {
+      Text("\(remaining)")
+        .font(.system(size: 120, weight: .bold).monospacedDigit())
+        .foregroundStyle(Theme.line)
+        .shadow(color: .black.opacity(0.5), radius: 6)
+        .padding(.bottom, 16)
+        .allowsHitTesting(false)
+        .accessibilityLabel("あと\(remaining)秒")
     }
   }
 
@@ -214,9 +236,9 @@ struct CameraScreen: View {
   }
 
   private var zoomButtons: some View {
-    let active = Zoom.activeStop(for: state.zoom)
+    let active = Zoom.activeStop(for: state.zoom, side: state.preset.side)
     return HStack(spacing: 0) {
-      ForEach(Zoom.stops, id: \.self) { stop in
+      ForEach(Zoom.stops(for: state.preset.side), id: \.self) { stop in
         zoomButton(stop, isActive: stop == active)
       }
     }
@@ -267,7 +289,7 @@ struct CameraScreen: View {
   private var shutterRow: some View {
     ZStack {
       HStack {
-        lastSavedButton
+        lastSavedButton.locked(isCounting)
         Spacer()
         HStack(spacing: 0) {
           sheetButton("作例", systemImage: "photo.on.rectangle") { showsExamples = true }
@@ -275,9 +297,43 @@ struct CameraScreen: View {
         }
         .padding(.horizontal, 6)
         .glassCapsule()
+        .locked(isCounting)
       }
       shutterButton
     }
+    .overlay {
+      if state.preset.mode == .person {
+        // サムネイル（56）の右端とシャッター（70）の左端の真ん中。サムネイルがなくても動かさない。
+        GeometryReader { proxy in
+          timerButton
+            .locked(isCounting)
+            .position(x: (56 + proxy.size.width / 2 - 35) / 2, y: proxy.size.height / 2)
+        }
+      }
+    }
+  }
+
+  private var timerButton: some View {
+    Button {
+      model.send(.timerToggled)
+    } label: {
+      HStack(spacing: 3) {
+        Image(systemName: "timer")
+          .font(.system(size: 18, weight: .semibold))
+        if state.usesTimer {
+          Text("\(CameraState.timerSeconds)")
+            .font(.system(size: 14, weight: .bold).monospacedDigit())
+        }
+      }
+      .foregroundStyle(state.usesTimer ? Theme.accent : Theme.line)
+      .padding(.horizontal, 8)
+      .frame(minWidth: 36, minHeight: 36)
+      .glassCapsule()
+      .frame(minWidth: 44, minHeight: 44)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(state.usesTimer ? "セルフタイマーをやめる" : "セルフタイマーを使う")
   }
 
   private func sheetButton(
@@ -319,24 +375,39 @@ struct CameraScreen: View {
     } label: {
       ZStack {
         Circle().strokeBorder(Theme.line, lineWidth: 4)
-        Circle().fill(Theme.line).padding(7)
-          .scaleEffect(state.phase == .capturing ? 0.85 : 1)
+        if isCounting {
+          RoundedRectangle(cornerRadius: 6).fill(Theme.line).padding(23)
+        } else {
+          Circle().fill(Theme.line).padding(7)
+            .scaleEffect(state.phase == .capturing ? 0.85 : 1)
+        }
       }
       .frame(width: 70, height: 70)
       .contentShape(Circle())
     }
     .buttonStyle(.plain)
-    .disabled(state.phase != .ready)
-    .opacity(state.phase == .ready || state.phase == .capturing ? 1 : 0.4)
+    .disabled(state.phase != .ready && !isCounting)
+    .opacity(state.phase == .ready || state.phase == .capturing || isCounting ? 1 : 0.4)
     .sensoryFeedback(.impact, trigger: state.phase == .capturing) { _, capturing in capturing }
-    .accessibilityLabel("撮影")
+    .accessibilityLabel(isCounting ? "タイマーを止める" : "撮影")
+  }
+
+  private var isCounting: Bool {
+    if case .counting = state.phase { true } else { false }
   }
 
   private var showsGuide: Bool {
     switch state.phase {
     case .denied, .unavailable, .reviewing: false
-    case .idle, .starting, .ready, .capturing: true
+    case .idle, .starting, .ready, .capturing, .counting: true
     }
+  }
+}
+
+extension View {
+  /// セルフタイマーで数えているあいだ、触れなくして薄くする。
+  fileprivate func locked(_ isLocked: Bool) -> some View {
+    disabled(isLocked).opacity(isLocked ? 0.4 : 1)
   }
 }
 

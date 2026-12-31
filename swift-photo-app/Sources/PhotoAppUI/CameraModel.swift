@@ -10,6 +10,7 @@ public final class CameraModel {
   private(set) var backdrop: Backdrop?
 
   @ObservationIgnored let camera: any CameraClient
+  @ObservationIgnored private var countdown: Task<Void, Never>?
   @ObservationIgnored private let savePhoto: @Sendable (Data) async throws -> Void
 
   public init(
@@ -30,6 +31,8 @@ public final class CameraModel {
 
   private func perform(_ effect: CameraEffect) {
     switch effect {
+    case .useCamera(let side):
+      camera.use(side)
     case .setZoom(let zoom, let smoothly):
       camera.setZoom(display: zoom, smoothly: smoothly)
     case .setExposure(let value):
@@ -44,6 +47,21 @@ public final class CameraModel {
       Task {
         for await backdrop in camera.backdrops { self.backdrop = backdrop }
       }
+    case .startCountdown:
+      countdown?.cancel()
+      countdown = Task {
+        while !Task.isCancelled {
+          try? await Task.sleep(for: .seconds(1))
+          // 止めたあとに残った1回が、別の状態に紛れ込まないようにする。
+          guard !Task.isCancelled else { return }
+          send(.countdownTicked)
+        }
+      }
+    case .stopCountdown:
+      countdown?.cancel()
+      countdown = nil
+    case .blink:
+      camera.blink()
     case .capture:
       Task { send(await capture()) }
     case .save(let photo):

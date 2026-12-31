@@ -72,6 +72,14 @@ struct ShotImage: View {
 extension CompositionPreset {
   /// 選ぶときの見本。作例の1枚目を使う。
   @MainActor var cover: Image? { examples.first.map { BundledPhotos.image($0.id) } }
+
+  /// 作例がないときに、見本の代わりに出す絵。同じ撮り方のコツが持っているものを使う。
+  var coverSymbol: String? {
+    for article in Article.all where article.presetID == id {
+      if case .symbol(let name) = article.photo { return name }
+    }
+    return nil
+  }
 }
 
 /// コツの写真。作例がまだ届いていないときは、写真の代わりに色を敷く。
@@ -81,6 +89,17 @@ struct ArticleThumbnail: View {
   var body: some View {
     if let name = article.photoName {
       FillImage(image: BundledPhotos.image(name))
+    } else if case .symbol(let name) = article.photo {
+      Theme.accent.opacity(0.3).overlay {
+        GeometryReader { proxy in
+          Image(systemName: name)
+            .resizable()
+            .scaledToFit()
+            .foregroundStyle(Theme.accentText)
+            .padding(proxy.size.height * 0.2)
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+      }
     } else {
       Theme.cream.overlay { Image(systemName: "photo").foregroundStyle(Theme.sketch) }
     }

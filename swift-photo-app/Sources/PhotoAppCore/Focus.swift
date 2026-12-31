@@ -12,7 +12,8 @@ public struct Focus: Equatable, Sendable {
   }
 
   /// カメラに渡す座標。横向きのセンサーに合わせて90度回す。
-  public var devicePoint: CGPoint {
-    CGPoint(x: point.y, y: 1 - point.x)
+  /// 前面のカメラは鏡のように左右を逆に見せているので、横の向きが背面と逆になる。
+  public func devicePoint(for side: CameraSide) -> CGPoint {
+    CGPoint(x: point.y, y: side == .front ? point.x : 1 - point.x)
   }
 }

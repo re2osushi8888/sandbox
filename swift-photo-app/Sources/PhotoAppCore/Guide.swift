@@ -9,7 +9,7 @@ public enum PhotoFrame {
 public enum Guide: Equatable, Sendable {
   case thirds, cCurve, triangle, centered, drink, diagonal, closeup
   // 人物
-  case cafe, fullBody, withView, faceCloseup, profile
+  case cafe, fullBody, withView, faceCloseup, profile, selfie, groupSelfie, viewSelfie
   // 風景
   case horizon, road, reflection, building, foreground
 }
@@ -29,6 +29,9 @@ extension Guide {
     case .withView: CGPoint(x: 0.667, y: 0.5)
     case .faceCloseup: CGPoint(x: 0.5, y: 0.45)
     case .profile: CGPoint(x: 0.33, y: 0.4)
+    case .selfie: CGPoint(x: 0.5, y: 0.4)
+    case .groupSelfie: CGPoint(x: 0.5, y: 0.42)
+    case .viewSelfie: CGPoint(x: 0.3, y: 0.42)
     case .horizon: CGPoint(x: 0.5, y: 0.6)
     case .road: CGPoint(x: 0.5, y: 0.45)
     case .reflection: CGPoint(x: 0.5, y: 0.42)
@@ -112,6 +115,16 @@ extension Guide {
     case .profile:
       path.addCircle(center: point(0.33, 0.4), radius: 0.2 * size.width)
 
+    // 腕をのばした距離で、顔がちょうど収まる大きさ。
+    case .selfie:
+      path.addCircle(center: point(0.5, 0.4), radius: 0.22 * size.width)
+
+    case .groupSelfie:
+      path.addUprightBox(center: point(0.5, 0.42), width: 0.84, height: 0.62, in: size)
+
+    case .viewSelfie:
+      path.addCircle(center: point(0.3, 0.42), radius: 0.2 * size.width)
+
     case .horizon:
       path.addLines(between: [point(0, 2.0 / 3), point(1, 2.0 / 3)])
 
@@ -128,6 +141,18 @@ extension Guide {
       path.addUprightBox(center: point(0.5, 0.84), width: 0.9, height: 0.36, in: size)
     }
     return path
+  }
+}
+
+extension Guide {
+  /// 撮った写真に重ねる線。前面カメラの画面は鏡の向きだが、写真は反転しないので、左右を入れ替える。
+  public func outline(in size: CGSize, side: CameraSide) -> CGPath {
+    let path = outline(in: size)
+    guard side == .front else { return path }
+    let flipped = CGMutablePath()
+    flipped.addPath(
+      path, transform: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: size.width, ty: 0))
+    return flipped
   }
 }
 

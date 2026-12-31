@@ -113,9 +113,9 @@ struct ReducerTests {
 
   @Test("間の倍率はひとつ下のボタンに表示し、押すとそのボタンの倍率になる")
   func zoomButtons() {
-    #expect(Zoom.activeStop(for: 1.5) == 1)
-    #expect(Zoom.activeStop(for: 0.7) == 0.5)
-    #expect(Zoom.activeStop(for: 1.98) == 2)
+    #expect(Zoom.activeStop(for: 1.5, side: .back) == 1)
+    #expect(Zoom.activeStop(for: 0.7, side: .back) == 0.5)
+    #expect(Zoom.activeStop(for: 1.98, side: .back) == 2)
     #expect(Zoom.label(1.98) == "2×")
     #expect(Zoom.label(1.5) == "1.5×")
 
@@ -126,8 +126,37 @@ struct ReducerTests {
   @Test("おすすめの倍率は、画質が落ちにくいボタンの倍率にそろえる")
   func recommendedZoomIsAStop() {
     for preset in CompositionPreset.all {
-      #expect(Zoom.stops.contains(preset.zoom), "\(preset.name)")
+      #expect(Zoom.stops(for: preset.side).contains(preset.zoom), "\(preset.name)")
     }
+  }
+
+  @Test("自撮りを選ぶと前面カメラになり、ほかの構図にすると背面に戻る")
+  func selfieSwitchesCamera() {
+    let selfie = CompositionPreset.selfie
+    let focus = CameraEffect.setFocus(Focus(point: selfie.guide.subject, isChosen: false))
+    let front = run(
+      [.exposureChanged(1), .presetSelected(.selfie)], from: CameraState(phase: .ready))
+    #expect(
+      front.effects == [
+        .setExposure(1), .useCamera(.front), .setZoom(1, smoothly: false), .setExposure(1), focus,
+      ])
+
+    let back = run([.modeSelected(.food)], from: front.state)
+    #expect(back.effects.first == .useCamera(.back))
+    #expect(run([.slid(.next)], from: back.state).effects == aim(.triangle))
+  }
+
+  @Test("起動中に自撮りを選んでも、準備ができたら前面カメラになる")
+  func selfieWhileStarting() {
+    let result = run([.appeared, .presetSelected(.selfie), .cameraStarted])
+    #expect(result.effects.prefix(2) == [.startCamera, .useCamera(.front)])
+  }
+
+  @Test("自撮りの倍率は、前面カメラの範囲に収まる")
+  func selfieZoomLimits() {
+    let ready = CameraState(phase: .ready, preset: .selfie)
+    #expect(run([.zoomChanged(5)], from: ready).state.zoom == 2)
+    #expect(run([.zoomChanged(0.5)], from: ready).state.zoom == 1)
   }
 
   @Test("倍率は範囲内に収まり、撮影中は変わらない")
@@ -258,5 +287,141 @@ struct ReducerTests {
     let result = run([.outlineToggled], from: capturing)
     #expect(result.state == capturing)
     #expect(result.effects.isEmpty)
+  }
+
+  // MARK: セルフタイマー
+
+  private var timerReady: CameraState {
+    var state = CameraState(phase: .ready, preset: .selfie)
+    state.usesTimer = true
+    return state
+  }
+
+  private var ticks: [CameraEvent] {
+    Array(repeating: .countdownTicked, count: CameraState.timerSeconds)
+  }
+
+  @Test("タイマーは人物モードの待機中だけ切り替えられる")
+  func timerToggleOnlyInPerson() {
+    #expect(run([.timerToggled], from: CameraState(phase: .ready)).state.usesTimer == false)
+    let person = CameraState(phase: .ready, preset: .selfie)
+    #expect(run([.timerToggled], from: person).state.usesTimer)
+    #expect(run([.timerToggled, .timerToggled], from: person).state.usesTimer == false)
+    #expect(
+      run([.timerToggled], from: CameraState(phase: .capturing, preset: .selfie)).state.usesTimer
+        == false)
+  }
+
+  @Test("人物モードを出るとタイマーが切れ、人物の中や次の写真では残る")
+  func timerResetsOutsidePerson() {
+    let within = run([.slid(.previous), .presetSelected(.cafe)], from: timerReady).state
+    #expect(within.usesTimer)
+    #expect(run([.modeSelected(.food)], from: timerReady).state.usesTimer == false)
+    #expect(run([.modeSelected(.landscape)], from: timerReady).state.usesTimer == false)
+    let again = run(
+      [.shutterTapped] + ticks + [.captured(photo), .reviewClosed], from: timerReady
+    ).state
+    #expect(again.usesTimer)
+  }
+
+  @Test("タイマーを使うと10秒数えてから撮る")
+  func countdownToCapture() {
+    var state = CameraState(phase: .ready, preset: .selfie)
+    state.usesTimer = true
+    let start = run([.shutterTapped], from: state)
+    #expect(start.state.phase == .counting(10))
+    #expect(start.effects == [.startCountdown])
+
+    let result = run([.shutterTapped] + ticks, from: state)
+    #expect(result.state.phase == .capturing)
+    #expect(result.effects.suffix(2) == [.stopCountdown, .capture])
+    #expect(result.effects.filter { $0 == .startCountdown }.count == 1)
+  }
+
+  @Test("タイマーを使わないときは、すぐに撮る")
+  func noTimerCapturesAtOnce() {
+    let result = run([.shutterTapped], from: CameraState(phase: .ready, preset: .selfie))
+    #expect(result.effects == [.capture])
+  }
+
+  @Test("数えている途中でシャッターを押すと取り消す")
+  func shutterCancelsCountdown() {
+    let result = run([.shutterTapped, .countdownTicked, .shutterTapped], from: timerReady)
+    #expect(result.state.phase == .ready)
+    #expect(result.effects.suffix(1) == [.stopCountdown])
+  }
+
+  @Test("取り消したあとに届いた1秒は無視する")
+  func staleTickIgnored() {
+    let cancelled = run([.shutterTapped, .shutterTapped], from: timerReady)
+    let result = run(ticks, from: cancelled.state)
+    #expect(result.state == cancelled.state)
+    #expect(result.effects.isEmpty)
+  }
+
+  @Test("アプリが前面を離れたら取り消す。数えていないときは何もしない")
+  func becameInactive() {
+    let result = run([.shutterTapped, .becameInactive], from: timerReady)
+    #expect(result.state.phase == .ready)
+    #expect(result.effects.suffix(1) == [.stopCountdown])
+    for phase in [CameraState.Phase.ready, .capturing, .reviewing(shot, .unsaved)] {
+      let state = CameraState(phase: phase)
+      let step = reduce(state, .becameInactive)
+      #expect(step.state == state)
+      #expect(step.effects.isEmpty)
+    }
+  }
+
+  @Test("数えているあいだも、場所が変わればピントを自動に戻す")
+  func sceneChangedWhileCounting() {
+    var state = timerReady
+    state.chosenFocus = CGPoint(x: 0.2, y: 0.3)
+    let result = run([.shutterTapped, .sceneChanged], from: state)
+    #expect(result.state.chosenFocus == nil)
+    #expect(result.state.phase == .counting(10))
+    #expect(
+      result.effects.last == .setFocus(Focus(point: Guide.selfie.subject, isChosen: false)))
+  }
+
+  @Test("数えているあいだは、ほかの操作を受け付けない")
+  func lockedWhileCounting() {
+    let counting = run([.shutterTapped], from: timerReady).state
+    let events: [CameraEvent] = [
+      .presetSelected(.cafe), .slid(.next), .modeSelected(.food), .outlineToggled, .timerToggled,
+      .zoomChanged(2), .zoomSelected(2), .exposureChanged(1), .focusTapped(CGPoint(x: 0.1, y: 0.1)),
+      .lastSavedTapped, .saveTapped,
+    ]
+    for event in events {
+      let step = reduce(counting, event)
+      #expect(step.state == counting, "\(event)")
+      #expect(step.effects.isEmpty, "\(event)")
+    }
+  }
+
+  @Test("ライトは背面カメラのとき、残り3秒以上のあいだだけ点滅する")
+  func blinkOnlyForBackCamera() {
+    var back = CameraState(phase: .ready, preset: .cafe)
+    back.usesTimer = true
+    var state = reduce(back, .shutterTapped)
+    var blinks = [state.effects.contains(.blink)]
+    for _ in 1..<CameraState.timerSeconds {
+      state = reduce(state.state, .countdownTicked)
+      blinks.append(state.effects.contains(.blink))
+    }
+    // 10秒から1秒まで。3秒以上のときだけ点滅する。
+    #expect(blinks == [true, true, true, true, true, true, true, true, false, false])
+    #expect(reduce(state.state, .countdownTicked).effects == [.stopCountdown, .capture])
+
+    let front = run([.shutterTapped] + ticks, from: timerReady)
+    #expect(!front.effects.contains(.blink))
+  }
+
+  @Test("新しい2つの自撮りは前面カメラで、倍率1で始まる")
+  func newSelfiePresets() {
+    for preset in [CompositionPreset.groupSelfie, .viewSelfie] {
+      #expect(preset.side == .front && preset.zoom == 1 && preset.mode == .person)
+      #expect(ShootingMode.person.presets.contains(preset))
+    }
+    #expect(Guide.viewSelfie.subject == CGPoint(x: 0.3, y: 0.42))
   }
 }

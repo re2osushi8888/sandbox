@@ -11,7 +11,8 @@ struct ReviewScreen: View {
   var body: some View {
     PhotoFrameLayout {
       ShotImage(photo: shot.photo, maxPixel: 1800)
-      GuideOverlay(guide: shot.preset.guide, lineWidth: 2, showsOutline: showsOutline)
+      GuideOverlay(
+        guide: shot.preset.guide, lineWidth: 2, showsOutline: showsOutline, side: shot.preset.side)
     } bottom: {
       VStack(spacing: 4) {
         Text(title)

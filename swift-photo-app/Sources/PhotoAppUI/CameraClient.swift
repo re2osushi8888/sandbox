@@ -10,11 +10,15 @@ public enum CameraError: Error, Equatable {
 /// カメラに対してアプリが必要とする操作だけをまとめたもの。
 public protocol CameraClient: Sendable {
   func start() async throws(CameraError)
+  /// 背面と前面を切り替える。続けて呼ばれた倍率などの設定は、切り替えたあとのカメラに効く。
+  func use(_ side: CameraSide)
   /// `display` は標準カメラアプリの表記での倍率。
   func setZoom(display: Double, smoothly: Bool)
   /// 明るさの補正（EV）。0 で自動の明るさに戻る。
   func setExposure(_ value: Double)
   func setFocus(_ focus: Focus)
+  /// ライトを一瞬つけて消す。ライトがない、または使えないときは何もしない。
+  func blink()
   /// ピントを選んだあとに、写している場所が大きく変わると知らせる。
   var sceneChanges: AsyncStream<Void> { get }
   /// 背景に敷く、ぼかした映像。
@@ -29,9 +33,11 @@ public struct DemoCamera: CameraClient {
   public init() {}
 
   public func start() async throws(CameraError) {}
+  public func use(_ side: CameraSide) {}
   public func setZoom(display: Double, smoothly: Bool) {}
   public func setExposure(_ value: Double) {}
   public func setFocus(_ focus: Focus) {}
+  public func blink() {}
   public var sceneChanges: AsyncStream<Void> { AsyncStream { $0.finish() } }
 
   public var backdrops: AsyncStream<Backdrop> {
