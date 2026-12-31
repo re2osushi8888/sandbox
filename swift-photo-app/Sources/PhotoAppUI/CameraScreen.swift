@@ -13,26 +13,30 @@ struct CameraScreen: View {
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var dimsViewfinder = false
+  /// 写真の上に、いま出している文。
+  @State private var message: String?
+  @State private var hintRequests = 0
+  @State private var shownRequests = 0
 
   private var state: CameraState { model.state }
 
   var body: some View {
     PhotoFrameLayout {
       viewfinder
-      message
+      cameraProblem
     } bottom: {
       VStack(spacing: 8) {
-        // 操作する指の近くで読めるように、ダイヤルのすぐ上に出す。
-        hint.padding(.horizontal, 14)
         controlRow.padding(.horizontal, 14)
           .locked(isCounting)
         PresetDial(presets: state.preset.mode.presets, selected: state.preset) {
+          // 選んでいる撮り方をもう一度押したら、説明を出し直す。
+          if $0 == state.preset.id { hintRequests += 1 }
           model.send(.presetSelected($0))
         }
         .locked(isCounting)
         // モードが変わったら作り直して、最初の構図を中央に置く。
         .id(state.preset.mode)
-        // 余った高さはシャッターの上下に分け、写真とヒントの間だけが広く空かないようにする。
+        // 余った高さはシャッターの上下に分け、一か所だけが広く空かないようにする。
         shutterRow.padding(.horizontal, 20)
           .frame(maxHeight: .infinity)
       }
@@ -49,6 +53,22 @@ struct CameraScreen: View {
       Task {
         try? await Task.sleep(for: .milliseconds(100))
         withAnimation(.easeOut(duration: 0.12)) { dimsViewfinder = false }
+      }
+    }
+    .task(id: hintTrigger) {
+      // 説明は点線のことなので、線を隠しているときは、押して頼まれたときだけ出す。
+      guard hintTrigger.isCameraOn, state.showsOutline || hintRequests != shownRequests else {
+        message = nil
+        return
+      }
+      shownRequests = hintRequests
+      await show(state.preset.hint, for: 3)
+    }
+    .task(id: state.notice) {
+      if let notice = state.notice {
+        await show(notice, for: 5)
+      } else if message != state.preset.hint {
+        message = nil
       }
     }
     .onChange(of: scenePhase) { _, phase in
@@ -85,6 +105,11 @@ struct CameraScreen: View {
         }
       }
       .overlay { Color.black.opacity(dimsViewfinder ? 0.55 : 0).allowsHitTesting(false) }
+      .overlay(alignment: .bottom) {
+        // 画面のほかの部分の動きに影響しないように、この中だけで動かす。
+        ZStack { messageCapsule }
+          .animation(.easeOut(duration: 0.3), value: message)
+      }
       .overlay(alignment: .bottom) { countdownNumber }
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("viewfinder")
@@ -172,18 +197,48 @@ struct CameraScreen: View {
     return new
   }
 
-  private var hint: some View {
-    Text(state.notice ?? state.preset.hint)
-      .font(.system(size: 15, weight: .semibold))
-      .lineLimit(1)
-      .minimumScaleFactor(0.8)
-      .padding(.horizontal, 16)
-      .frame(height: 36)
-      .glassCapsule()
-      .allowsHitTesting(false)
-      // 点線の説明なので、線を隠しているときは見せない。場所は空けて、周りが動かないようにする。
-      .opacity(state.showsOutline || state.notice != nil ? 1 : 0)
-      .accessibilityHidden(!state.showsOutline && state.notice == nil)
+  /// 撮り方の説明とお知らせ。写真に重なるので、読み終わるころに消す。
+  @ViewBuilder private var messageCapsule: some View {
+    if let message, !isCounting {
+      Text(message)
+        .font(.system(size: 15, weight: .semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.horizontal, 16)
+        .frame(height: 36)
+        // 白いお皿の上でも文字が読めるように、下地を暗くする。
+        .background(Theme.night.opacity(0.5), in: Capsule())
+        .glassCapsule()
+        .padding(.horizontal, 14)
+        .padding(.bottom, 14)
+        .allowsHitTesting(false)
+        .id(message)
+        .transition(.opacity)
+    }
+  }
+
+  private func show(_ text: String, for seconds: Double) async {
+    message = text
+    try? await Task.sleep(for: .seconds(seconds))
+    // 途中でほかの文に変わっていたら、そちらを消さない。
+    if !Task.isCancelled, message == text { message = nil }
+  }
+
+  /// これが変わるたびに、撮り方の説明を出し直す。
+  private struct HintTrigger: Equatable {
+    let preset: CompositionPreset.ID
+    let isCameraOn: Bool
+    let requests: Int
+  }
+
+  private var hintTrigger: HintTrigger {
+    let isCameraOn =
+      switch state.phase {
+      case .idle, .starting, .denied, .unavailable: false
+      case .ready, .capturing, .counting, .viewing: true
+      }
+    return HintTrigger(
+      preset: state.preset.id, isCameraOn: isCameraOn, requests: hintRequests)
   }
 
   /// 左にモード、中央に倍率、右に点線の切り替え。倍率が画面の中央から動かないようにする。
@@ -267,7 +322,7 @@ struct CameraScreen: View {
   }
 
   /// カメラを使えないときの案内。
-  @ViewBuilder private var message: some View {
+  @ViewBuilder private var cameraProblem: some View {
     switch state.phase {
     case .denied:
       VStack(spacing: 20) {

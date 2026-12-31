@@ -23,6 +23,7 @@ struct PresetDial: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(preset == selected ? .isSelected : [])
+            .accessibilityHint(preset.hint)
           }
         }
         .scrollTargetLayout()
