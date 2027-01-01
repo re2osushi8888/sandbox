@@ -1,0 +1,168 @@
+export type TagKind = "genre" | "scene";
+export interface Tags {
+  genre: string[];
+  scene: string[];
+}
+
+/** 友達に見せてよい場所。ここにない項目（状態、公開範囲、市区町村より細かい住所、理由、教えてくれた人など）は意図的に返さない */
+export interface FriendPlace {
+  id: string;
+  name: string;
+  note: string;
+  lat: number | null;
+  lon: number | null;
+  /** 「渋谷」「箱根」のような、人が口で言う呼び名 */
+  area: string | null;
+  /** 住所から読んだ都道府県と市区町村（「神奈川県」「横浜市」）。住所が無ければ null */
+  pref: string | null;
+  city: string | null;
+  /** YYYY-MM */
+  visitedMonth: string | null;
+  tags: Tags;
+  /** 表示順 */
+  photoIds: string[];
+  /** https の Google マップへのリンク。必ず入る */
+  mapsUrl: string;
+}
+
+/** 「東京のお店」のようなリスト。placeIds の順に 1, 2, 3… と並ぶ。友達向けでは、友達に見える場所だけが入る */
+export interface PlaceList {
+  id: string;
+  name: string;
+  placeIds: string[];
+}
+export interface ListsResponse {
+  lists: PlaceList[];
+}
+
+export interface BookResponse {
+  /** 帳面の持ち主の名前。付けていなければ空 */
+  ownerName: string;
+  places: FriendPlace[];
+  /** 友達に見える場所が1つも無いリストは、あることも知らせない */
+  lists: PlaceList[];
+}
+
+/** 行きたい場所は公開できない、を型でも表す */
+export type Sharing =
+  | { status: "want"; visibility: "private" }
+  | { status: "went"; visibility: "private" | "friends" };
+
+export type OwnerPlace = FriendPlace &
+  Sharing & {
+    address: string | null;
+    /** 気になった理由、友達がくれた言葉。友達には返さない */
+    reason: string;
+    /** 教えてくれた人。友達には返さない */
+    sourceName: string | null;
+    createdAt: string;
+  };
+
+export interface OwnerPlacesResponse {
+  places: OwnerPlace[];
+}
+
+/** 追加するときの入力。公開範囲は指定できず、必ず「自分だけ」で始まる */
+export interface NewPlace {
+  status: "want" | "went";
+  name: string;
+  lat: number | null;
+  lon: number | null;
+  area?: string | null;
+  address?: string | null;
+  googleUrl?: string | null;
+  note?: string;
+  reason?: string;
+  sourceName?: string | null;
+  visitedMonth?: string | null;
+  tags?: Tags;
+}
+
+/** 修正の入力。書いた項目だけ変わる。want から went にすると公開範囲は「自分だけ」になる */
+export type PlacePatch = Omit<Partial<NewPlace>, "tags"> & { visibility?: "private" | "friends"; tags?: Partial<Tags> };
+
+/** 店の検索結果 */
+export interface PlaceCandidate {
+  name: string;
+  lat: number;
+  lon: number;
+  area: string | null;
+  address: string | null;
+  googleUrl: string | null;
+  /** リンクに座標が無く、店名と住所から探した位置。町の真ん中などのことがあるので、地図で確かめてもらう */
+  approximate?: true;
+}
+/** ピンを置いた位置の住所。調べられなければ null */
+export interface LocateResponse {
+  address: string | null;
+}
+export interface SearchResponse {
+  candidates: PlaceCandidate[];
+}
+
+/** 見せるリンク（1人に1本）。開く先は /b/:token */
+export interface FriendLink {
+  id: string;
+  name: string;
+  token: string;
+  createdAt: string;
+  revokedAt: string | null;
+}
+export interface FriendsResponse {
+  friends: FriendLink[];
+}
+
+/** 教えてリンク（質問ごとに1本）。開く先は /q/:token */
+export interface Question {
+  id: string;
+  body: string;
+  token: string;
+  createdAt: string;
+  expiresAt: string;
+  closedAt: string | null;
+  answerCount: number;
+}
+export interface QuestionsResponse {
+  questions: Question[];
+}
+
+/** 答える友達に見せる質問 */
+export interface PublicQuestion {
+  body: string;
+  /** 質問した人の名前。付けていなければ空 */
+  ownerName: string;
+}
+
+/** 友達の回答。店が見つからなければ、場所なしで店名だけでも送れる */
+export interface Answer {
+  friendName: string;
+  comment: string;
+  name: string;
+  place: PlaceCandidate | null;
+}
+
+/** ログインしている自分 */
+export interface Me {
+  id: string;
+  /** 友達の画面に出る名前。空なら出さない */
+  name: string;
+  /** ID とパスワードのログイン。まだ決めていなければ null */
+  loginId: string | null;
+  email: string | null;
+  picture: string | null;
+  /** Google アカウントをつないであるか */
+  linked: boolean;
+}
+
+/** いま開いているアドレスで使えるログイン方法。ID とパスワードはいつも使える */
+export interface AuthOptions {
+  google: boolean;
+  /** 新しく登録できるか */
+  signup: boolean;
+  /** 登録すると、いま Mac にある帳面がその人のものになるか */
+  claims: boolean;
+}
+
+export interface ApiError {
+  error: string;
+}
