@@ -1,0 +1,65 @@
+{
+  // 理由と使い方は docs/react.md。mise run lint で動く
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "jsx-a11y", "typescript", "oxc"],
+  "jsPlugins": ["@tanstack/eslint-plugin-query", "./lint/plugin.ts"],
+  // correctness には、Rules of React・React Compiler の規則（react/*）と jsx-a11y の大半が入っている
+  "categories": { "correctness": "error" },
+  "rules": {
+    // --- TanStack Query（@tanstack/eslint-plugin-query）。prefer-query-options は好みの問題なので入れない ---
+    "@tanstack/query/exhaustive-deps": "error",
+    "@tanstack/query/stable-query-client": "error",
+    "@tanstack/query/no-rest-destructuring": "error",
+    "@tanstack/query/no-unstable-deps": "error",
+    "@tanstack/query/no-void-query-fn": "error",
+    "@tanstack/query/infinite-query-property-order": "error",
+    "@tanstack/query/mutation-property-order": "error",
+    "@tanstack/query/no-unfiltered-cache-subscribe": "error",
+
+    // --- 外から来た文字を HTML にしない・フォームを勝手に送らない ---
+    "react/no-danger": "error",
+    "react/button-has-type": "error",
+    "react/jsx-no-target-blank": "error",
+    "react/jsx-no-script-url": "error",
+    "no-alert": "error",
+    "no-eval": "error",
+    // 形を合わせるためだけの使わない引数は、_ で始める
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "caughtErrorsIgnorePattern": "^_" }],
+    "no-console": ["error", { "allow": ["error"] }],
+
+    // --- 型の抜け道 ---
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error",
+
+    // --- jsx-a11y で外すもの ---
+    // role="status" / "group" / "dialog" / "radio" は、見た目を保ったまま読み上げの意味だけを付けるために使っている。
+    // <output> / <fieldset> / <dialog> / <input type=radio> に置き換えると見た目と動きが変わるので、この指摘は採らない
+    "jsx-a11y/prefer-tag-over-role": "off",
+    // HTML の仕様にある autocomplete="nickname" を、oxlint 1.100.0 が不正と判定する（username など他の値は通る）
+    "jsx-a11y/autocomplete-valid": "off",
+
+    // --- おすすめ帳の決まり（lint/ の自作ルール）。対象の置き場は overrides ---
+    "osusume/disable-needs-reason": "error",
+    "osusume/layer-imports": "error",
+    // テストの置き場所と、飛ばしたテスト（CLAUDE.md）
+    "osusume/no-test-file-in-domain": "error",
+    "osusume/no-insource-test": "error",
+    "osusume/no-skip-only": "error"
+  },
+  "overrides": [
+    {
+      "files": ["src/client/**"],
+      "rules": { "osusume/no-direct-network": "error", "osusume/no-direct-storage": "error", "osusume/no-direct-navigation": "error" }
+    },
+    // worker の置き場（domain / ports / usecases / io / http / wiring と index.ts）。向きと、SQL を書ける場所
+    { "files": ["src/worker/**"], "rules": { "osusume/worker-layers": "error", "osusume/sql-only-in-io": "error" } },
+    { "files": ["src/worker/io/**"], "rules": { "osusume/sql-needs-user-id": "error" } },
+    { "files": ["src/worker/domain/**", "src/worker/usecases/**"], "rules": { "osusume/core-purity": "error", "osusume/core-no-throw": "error" } },
+    // 例外は、その仕事を引き受けるファイルだけ
+    { "files": ["src/client/lib/api.ts"], "rules": { "osusume/no-direct-network": "off" } },
+    { "files": ["src/client/lib/device.ts"], "rules": { "osusume/no-direct-storage": "off" } },
+    { "files": ["src/client/lib/nav.ts"], "rules": { "osusume/no-direct-navigation": "off" } },
+    // テストと、テストで共有する道具は、ブラウザやサーバーの内側を直接触ってよい
+    { "files": ["**/*.test.ts", "**/*.test.tsx", "src/worker/testing/**"], "rules": { "osusume/no-direct-network": "off", "osusume/no-direct-storage": "off", "osusume/no-direct-navigation": "off", "osusume/layer-imports": "off", "osusume/core-purity": "off", "osusume/core-no-throw": "off", "osusume/sql-only-in-io": "off" } }
+  ]
+}

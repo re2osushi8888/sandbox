@@ -53,7 +53,7 @@ describe("isOpenToAnyone", () => {
     "/api/photos/p1",
     "/mcp",
     "/cdn-cgi/local/explorer/api",
-    "/src/worker/owner.ts",
+    "/src/worker/index.ts",
     "/src/worker/index.ts?import",
     "/src/shared/types.ts",
     "/migrations/0001_init.sql",
@@ -70,7 +70,7 @@ describe("isOpenToAnyone", () => {
     "/.dev.vars",
     "/.owner-key",
     "/README.md",
-    "/@fs/Users/someone/project/src/worker/owner.ts",
+    "/@fs/Users/someone/project/src/worker/index.ts",
     "/b/",
     "/q",
   ])("%s は鍵がなければ開けない", (url) => {
@@ -78,13 +78,13 @@ describe("isOpenToAnyone", () => {
   });
 
   it.each([
-    "/src/client/../worker/owner.ts",
-    "/src/client/%2e%2e/worker/owner.ts",
-    "/src/client/%252e%252e/worker/owner.ts",
+    "/src/client/../worker/index.ts",
+    "/src/client/%2e%2e/worker/index.ts",
+    "/src/client/%252e%252e/worker/index.ts",
     "/api/b/x/../owner/places",
     "/b//x",
-    "/src/client\\..\\worker\\owner.ts",
-    "/SRC/worker/owner.ts",
+    "/src/client\\..\\worker\\index.ts",
+    "/SRC/worker/index.ts",
     "/b/%E0%A4%A",
     "/b/%2e%2e/%2e%2e/package.json",
   ])("読み方が分かれうる %s は断る", (url) => {

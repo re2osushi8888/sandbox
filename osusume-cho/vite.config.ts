@@ -10,6 +10,8 @@ process.env.X_LOCAL_EXPLORER = "false";
 process.env.X_LOCAL_OBSERVABILITY = "false";
 
 export default defineConfig(({ command }) => ({
+  // 実装ファイルの中のテスト（if (import.meta.vitest)）を、ビルドから落とす
+  define: { "import.meta.vitest": "undefined" },
   plugins: [
     ownerGate(), // ほかの処理より先に置く
     react(),

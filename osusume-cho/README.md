@@ -6,6 +6,7 @@
 
 - Worker 1 つ（Hono の API と React の画面を同じ Worker から配信）
 - データは D1、写真は R2（どちらもローカルのエミュレーション。クラウドには何も作らない）
+- 写真は、元（長辺 1600px）のほかに一覧用の小さな版（長辺 640px、おおむね 80KB 未満）も持つ。タイルや一覧は小さな版、詳細は元の写真を読む
 
 ## セットアップ
 
@@ -20,11 +21,14 @@ mise run dev     # http://localhost:5173
 | --- | --- |
 | `mise run dev` | この Mac の localhost だけで起動 |
 | `mise run lan` | 同じ Wi-Fi の端末から開けるように起動（URL を表示） |
+| `mise run migrate` | まだ適用していないマイグレーションを適用する（`dev` / `lan` の前にも自動で走る）。データがあれば先に `backups/<日時>-before-migrate/` へ取る |
 | `mise run test` | テスト（Workers ランタイム上の本物のローカル D1 / R2 と、Node 上の小さなテスト。鍵の判定・データ置き場の安全確認・送る条件・フォームの差分） |
-| `mise run check` | 型チェック + テスト |
+| `mise run lint` | コードの決まりの検査（oxlint。React のルール・アクセシビリティ・TanStack Query・このアプリ独自の決まり。自作ルールは `lint/`、理由と直し方は [docs/react.md](docs/react.md)） |
+| `mise run check` | 型チェック + lint + テスト |
+| `mise run make-small-photos` | 【1回だけ】一覧用の小さな写真が無い、いまの写真に小さな版を作る（`sips` を使う。何度実行しても同じ。開発サーバーは止めてから） |
 | `mise run remove-samples` | 【サンプル】のデータだけを消す（自分のデータはそのまま） |
 | `mise run backup` | ローカルの D1 / R2 を `$OSUSUME_DATA_DIR/backups/<日時>/` にコピー。動かしたままでも取れる（行があって中身が無い状態は写さず、確かめて、だめなら取り直す） |
-| `mise run restore <フォルダ名>` | バックアップで `state/` を置き換える。開発サーバーは止めてから。いまの状態は先に `backups/<日時>-before-restore/` へ退避する |
+| `mise run restore <フォルダ名>` | バックアップで `state/` を置き換える。開発サーバーは止めてから。いまの状態は先に `backups/<日時>-before-restore/` へ退避する。古いバックアップには、足りないマイグレーションを適用する |
 | `mise run reset --yes` | ローカルの D1 / R2（`state/` だけ）を**全部**消して入れ直す。自分で登録した場所も消えるので `--yes` が要る。消す前に自動で `backups/` へ取る。開発サーバーは止めてから |
 
 ### データの置き場
@@ -52,7 +56,7 @@ mise run dev     # http://localhost:5173
 
 **`lan` が表示するのは鍵付きの URL**。一度開いた端末は覚えるので、次からは鍵なしで開ける。鍵がない端末から使えるのは
 友達用の画面（`/b/…`、`/q/…`）と、その API、画面を動かす静的なファイルだけで、自分用の API・`/mcp`・
-`/src/worker/*`・`/migrations`・`/seed`・`/test`・`/docs`・設定ファイルは 403 になる（`owner-gate.ts`。許可するものを列挙する方式）。
+`/src/worker/*`・`/migrations`・`/seed`・`/docs`・設定ファイルは 403 になる（`owner-gate.ts`。許可するものを列挙する方式）。
 鍵なしで通すのは、この Mac 自身（`Host` が `localhost` / `127.0.0.1`）から、プロキシのヘッダ
 （`X-Forwarded-*`、`X-Real-IP`、`Forwarded`、`CF-Connecting-IP`、`CF-Ray`）が付いていないときだけ。トンネルやリバースプロキシの
 向こうからは、Mac の中から来たように見えても鍵が要る。鍵は `.owner-key`（git 管理外）。
@@ -63,12 +67,12 @@ Vite の Local Explorer（D1 の中身を丸ごと返す機能）は `vite.confi
 
 | 場所 | 中身 |
 | --- | --- |
-| `src/worker/` | Worker（Hono）。`friends.ts` に友達向け API と公開条件が 1 か所だけある。`owner.ts` 自分用、`questions.ts` 質問と回答、`auth.ts`（入口）/ `auth-password.ts` / `auth-google.ts` / `session.ts` / `users.ts` ログインと設定、`search.ts` 検索、`mcp.ts` MCP、`validate.ts` 入力の検証、`jpeg.ts` 写真の検査 |
+| `src/worker/` | Worker（Hono）。`domain/` 型と決まり（IO なし）、`ports/` IO の型、`usecases/` 手順、`io/` D1・R2・fetch の実装（SQL はここだけ）、`http/` ルートと失敗の返し方、`wiring/` 機能ごとの組み立て、`index.ts` 入口の守りと全体の組み立て。書き方は [docs/backend.md](docs/backend.md)。友達への公開条件は `io/d1SharedBook.ts` に 1 か所だけある |
 | `src/client/` | React の画面 |
 | `src/shared/` | Worker と画面で共有する型 |
 | `migrations/` | D1 のマイグレーション |
-| `seed/` | サンプルデータ（【サンプル】12 件）の投入と、`photos/` の JPEG（`make-photos.mjs` で作り直せる） |
-| `*.test.ts` | テスト。実装ファイルの隣に `<実装ファイル名>.test.ts` で置く（`src/worker/friends.ts` なら `friends.test.ts`）。サーバー側で共有する道具だけ `src/worker/testing/` |
+| `seed/` | サンプルデータ（【サンプル】12 件）の投入と、`photos/` の JPEG（`make-photos.mjs` で作り直せる。`<名前>-s.jpg` は一覧用の小さな版で、`small.ts` が `sips` で作る） |
+| テスト | `src/shared/`・`src/client/lib/`・`src/worker/domain/` の純粋な関数は、実装ファイルの末尾に `if (import.meta.vitest)` で書く。それ以外は隣の `<実装ファイル名>.test.ts`。サーバー側で共有する道具だけ `src/worker/testing/`（決まりは [CLAUDE.md](CLAUDE.md)） |
 | `scripts/` | `data.ts`（置き場の準備・移行・backup / restore / reset） |
 
 `worker-configuration.d.ts` は `pnpm types` で生成した型。`wrangler.jsonc` を変えたら再生成する。
@@ -88,7 +92,7 @@ Vite の Local Explorer（D1 の中身を丸ごと返す機能）は `vite.confi
 サンプルは固定の id（`sample-…`）で入れる。`seed` はその id の行だけを入れ直し、自分で足した行には触らない。
 **サンプルだけ消すには `mise run remove-samples`**（自分の場所、友達リンク、質問、写真は残る。サンプルの質問に答えて
 できた場所も残り、質問との結び付きだけ外れる）。サンプルの写真は `seed/photos/` にコミット済みで、seed に Chrome は要らない。
-画像を作り直したいときだけ `node seed/make-photos.mjs`（Mac の Google Chrome と `sips` を使う）。
+画像を作り直したいときだけ `node seed/make-photos.mjs`（Mac の Google Chrome と `sips` を使う）。小さな版だけなら `node seed/small.ts`。
 
 ## AI でタグ付けする
 

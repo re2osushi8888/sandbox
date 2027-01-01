@@ -12,5 +12,5 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "owner-gate.ts", "owner-gate.test.ts", "data-dir.test.ts", "data-dir.ts", "scripts"]
+  "include": ["vite.config.ts", "vitest.config.ts", "owner-gate.ts", "owner-gate.test.ts", "data-dir.test.ts", "data-dir.ts", "scripts", "lint", "seed/small.test.ts"]
 }

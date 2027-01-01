@@ -2,6 +2,9 @@ import path from "node:path";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
+// 口を偽物にして試すので、Workers も D1 も起こさず Node の上で動かす
+const USECASES = "src/worker/usecases/**/*.test.ts";
+
 export default defineConfig(async () => {
   const migrations = await readD1Migrations(path.join(import.meta.dirname, "migrations"));
   return {
@@ -18,11 +21,16 @@ export default defineConfig(async () => {
               },
             }),
           ],
-          test: { name: "workers", include: ["src/worker/**/*.test.ts", "src/shared/**/*.test.ts"], setupFiles: ["./src/worker/testing/setup.ts"] },
+          test: { name: "workers", include: ["src/worker/**/*.test.ts", "src/shared/**/*.test.ts"], exclude: [USECASES], setupFiles: ["./src/worker/testing/setup.ts"] },
         },
         {
-          // Node 上の小さなテスト（開発サーバーの鍵番、画面の純粋な関数）
-          test: { name: "node", environment: "node", include: ["owner-gate.test.ts", "data-dir.test.ts", "scripts/**/*.test.ts", "src/client/**/*.test.ts"] },
+          // Node 上の小さなテスト（開発サーバーの鍵番、画面の純粋な関数、domain と usecase）
+          test: {
+            name: "node",
+            environment: "node",
+            include: ["owner-gate.test.ts", "data-dir.test.ts", "scripts/**/*.test.ts", "seed/**/*.test.ts", "src/client/**/*.test.ts", "lint/**/*.test.ts", USECASES],
+            includeSource: ['src/worker/domain/**/*.ts', 'src/shared/**/*.ts', 'src/client/lib/**/*.ts'],
+          },
         },
       ],
     },

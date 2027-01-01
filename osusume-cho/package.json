@@ -8,9 +8,13 @@
     "build": "vite build",
     "types": "wrangler types --strict-vars=false --env-file .dev.vars.example",
     "typecheck": "wrangler types --check --strict-vars=false --env-file .dev.vars.example && tsc -p tsconfig.json && tsc -p tsconfig.client.json && tsc -p tsconfig.node.json",
+    "lint": "oxlint --deny-warnings --report-unused-disable-directives src lint owner-gate.test.ts data-dir.test.ts",
     "test": "vitest run"
   },
   "dependencies": {
+    "@tanstack/query-sync-storage-persister": "5.109.0",
+    "@tanstack/react-query": "5.109.0",
+    "@tanstack/react-query-persist-client": "5.109.0",
     "hono": "5.0.5",
     "maplibre-gl": "6.23.1",
     "react": "19.3.1",
@@ -19,10 +23,12 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.72.4",
     "@cloudflare/vitest-plugin": "1.13.2",
+    "@tanstack/eslint-plugin-query": "5.109.0",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
+    "oxlint": "1.100.0",
     "typescript": "7.1.2",
     "vite": "8.4.5",
     "vitest": "4.1.12",

@@ -26,9 +26,9 @@ run = [
 ]
 
 [tasks.migrate]
-description = "ローカル D1 にマイグレーションを適用する"
+description = "ローカル D1 に、まだ適用していないマイグレーションを適用する。データがあれば、先に backups/ に取る（適用するものが無ければ何もしない）"
 depends = ["prepare"]
-run = 'pnpm exec wrangler d1 migrations apply DB --local --persist-to "$OSUSUME_DATA_DIR/state"'
+run = "node scripts/data.ts migrate"
 
 [tasks.seed]
 description = "サンプルデータをローカル D1 / R2 に入れ直す（場所があっても、消したあとでも入れる）。友達リンクと質問のトークンは、初めに作った乱数のまま変えない"
@@ -37,12 +37,12 @@ run = "node seed/seed.mjs"
 
 [tasks.dev]
 description = "開発サーバーを起動する（この Mac の localhost だけ。http://localhost:5173）"
-depends = ["prepare"]
+depends = ["migrate"]
 run = "pnpm exec vite dev --host localhost"
 
 [tasks.lan]
 description = "同じ Wi-Fi の iPhone から開けるように開発サーバーを起動する（URL を表示する）"
-depends = ["prepare"]
+depends = ["migrate"]
 run = '''
 name="$(scutil --get LocalHostName 2>/dev/null || hostname -s)"
 ip="$(ipconfig getifaddr en0 || ipconfig getifaddr en1 || true)"
@@ -58,12 +58,22 @@ exec pnpm exec vite dev --host 0.0.0.0
 description = "テストを実行する（Workers ランタイム上の本物のローカル D1 / R2 と、Node 上の小さなテスト）"
 run = "pnpm test"
 
+[tasks.lint]
+description = "コードの決まりを検査する（React のルール・アクセシビリティ・TanStack Query・このアプリ独自の決まり）。直し方は docs/react.md"
+run = "pnpm run lint"
+
 [tasks.check]
-description = "型チェックとテストをまとめて実行する"
+description = "型チェック・lint・テストをまとめて実行する。終わる前に通すこと"
 run = [
   "pnpm run typecheck",
+  "mise run lint",
   "mise run test",
 ]
+
+[tasks.make-small-photos]
+description = "【1回だけ】小さな版（一覧用）が無い写真に、ローカルの D1 / R2 の上で小さな版を作る（sips を使う。何度実行しても同じ。開発サーバーは止めてから）"
+depends = ["prepare"]
+run = "node scripts/make-small-photos.ts"
 
 [tasks.remove-samples]
 description = "【サンプル】のデータだけを消す（固定の id の場所・友達リンク・質問と、その写真。自分のデータには触らない）。消したあとは setup を何度実行しても戻らない"
@@ -100,6 +110,6 @@ depends = ["prepare"]
 run = "node scripts/data.ts backup"
 
 [tasks.restore]
-description = "バックアップで state/ を置き換える（開発サーバーを止めてから。いまの状態は先に backups/ へ退避する）"
+description = "バックアップで state/ を置き換える（開発サーバーを止めてから。いまの状態は先に backups/ へ退避する。古いバックアップにはマイグレーションを適用する）"
 usage = 'arg "<folder>" help="backups/ の中のフォルダ名、またはそのパス"'
 run = 'node scripts/data.ts restore "$usage_folder"'
