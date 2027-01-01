@@ -18,7 +18,7 @@ export default defineConfig(async () => {
               },
             }),
           ],
-          test: { name: "workers", include: ["test/**/*.test.ts"], setupFiles: ["./test/setup.ts"] },
+          test: { name: "workers", include: ["src/worker/**/*.test.ts", "src/shared/**/*.test.ts"], setupFiles: ["./src/worker/testing/setup.ts"] },
         },
         {
           // Node 上の小さなテスト（開発サーバーの鍵番、画面の純粋な関数）

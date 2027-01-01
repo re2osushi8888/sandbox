@@ -68,7 +68,7 @@ Vite の Local Explorer（D1 の中身を丸ごと返す機能）は `vite.confi
 | `src/shared/` | Worker と画面で共有する型 |
 | `migrations/` | D1 のマイグレーション |
 | `seed/` | サンプルデータ（【サンプル】12 件）の投入と、`photos/` の JPEG（`make-photos.mjs` で作り直せる） |
-| `test/` | vitest（Workers ランタイム） |
+| `*.test.ts` | テスト。実装ファイルの隣に `<実装ファイル名>.test.ts` で置く（`src/worker/friends.ts` なら `friends.test.ts`）。サーバー側で共有する道具だけ `src/worker/testing/` |
 | `scripts/` | `data.ts`（置き場の準備・移行・backup / restore / reset） |
 
 `worker-configuration.d.ts` は `pnpm types` で生成した型。`wrangler.jsonc` を変えたら再生成する。

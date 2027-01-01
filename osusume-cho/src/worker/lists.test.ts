@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { insertPlace, jsonOf, makeCall, resetStorage, send } from "./helpers";
+import { insertPlace, jsonOf, makeCall, resetStorage, send } from "./testing/helpers";
 
 resetStorage();
 const call = makeCall();

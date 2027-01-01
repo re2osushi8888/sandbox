@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import type { Fetcher } from "../src/worker/http";
-import { insertPhoto, insertPlace, jsonOf, makeCall, resetStorage, send } from "./helpers";
+import type { Fetcher } from "./http";
+import { insertPhoto, insertPlace, jsonOf, makeCall, resetStorage, send } from "./testing/helpers";
 
 resetStorage();
 

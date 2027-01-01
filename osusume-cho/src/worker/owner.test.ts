@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { jpegRequest, jsonOf, makeCall, makeJpeg, resetStorage, send } from "./helpers";
+import { jpegRequest, jsonOf, makeCall, makeJpeg, resetStorage, send } from "./testing/helpers";
 
 resetStorage();
 const call = makeCall();
@@ -219,7 +219,7 @@ describe("場所の修正", () => {
   it("applies the place update and the tag rewrite in one batch (a failing tag insert rolls the update back)", async () => {
     const id = (await create({ status: "went", name: "元", tags: { genre: ["カフェ"], scene: [] } })).place.id;
     // place_tags の主キー (place_id, kind, name) に合わせて、同じ名前が2つ入ると途中で失敗する形にする
-    const { updatePlace } = await import("../src/worker/places");
+    const { updatePlace } = await import("./places");
     await expect(
       updatePlace(env.DB, "owner", id, { name: "途中まで", tags: { genre: ["同じ", "同じ"] } }, new Date().toISOString()),
     ).rejects.toThrow();

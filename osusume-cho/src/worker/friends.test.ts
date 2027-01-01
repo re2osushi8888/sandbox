@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { insertPhoto, insertPlace, jsonOf, makeCall, resetStorage, send } from "./helpers";
+import { insertPhoto, insertPlace, jsonOf, makeCall, resetStorage, send } from "./testing/helpers";
 
 resetStorage();
 const call = makeCall();

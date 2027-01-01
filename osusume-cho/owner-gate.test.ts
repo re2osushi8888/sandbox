@@ -60,7 +60,7 @@ describe("isOpenToAnyone", () => {
     "/migrations",
     "/seed/seed.mjs",
     "/seed/photos/sensoji-1.jpg",
-    "/test/helpers.ts",
+    "/src/worker/testing/helpers.ts",
     "/docs/design.md",
     "/package.json",
     "/wrangler.jsonc",

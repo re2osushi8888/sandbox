@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaCandidates, regionOf } from "../src/shared/region";
+import { areaCandidates, regionOf } from "./region";
 
 describe("regionOf", () => {
   it.each([

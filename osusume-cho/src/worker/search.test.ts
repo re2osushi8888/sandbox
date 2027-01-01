@@ -1,9 +1,9 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
-import type { Fetcher } from "../src/worker/http";
-import { readMapsUrl, searchPlaces, splitNameAndAddress } from "../src/worker/search";
-import { spaced } from "../src/worker/throttle";
-import { jsonOf, makeCall, resetStorage } from "./helpers";
+import type { Fetcher } from "./http";
+import { readMapsUrl, searchPlaces, splitNameAndAddress } from "./search";
+import { spaced } from "./throttle";
+import { jsonOf, makeCall, resetStorage } from "./testing/helpers";
 
 resetStorage();
 

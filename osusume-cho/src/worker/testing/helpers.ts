@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach } from "vitest";
-import { createApp } from "../src/worker";
-import type { Fetcher } from "../src/worker/http";
+import { createApp } from "../index";
+import type { Fetcher } from "../http";
 
 const TABLES = ["login_attempts", "passwords", "sessions", "lists", "photos", "place_tags", "places", "friends", "questions", "users", "search_cache"];
 
