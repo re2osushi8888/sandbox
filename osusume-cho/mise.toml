@@ -1,0 +1,105 @@
+[tools]
+node = "24.16.0"
+pnpm = "12.14.0"
+
+[env]
+# wrangler のログと利用統計をこのプロジェクトの外へ出さない
+WRANGLER_LOG_PATH = "{{config_root}}/.wrangler/logs"
+WRANGLER_SEND_METRICS = "false"
+WRANGLER_HIDE_BANNER = "true"
+# ローカルの D1 / R2（state/）とバックアップ（backups/）の置き場。worktree の外に置く（worktree を消してもデータは残る）。
+# 環境変数 OSUSUME_DATA_DIR で別の場所にできる。Vite のプラグイン・wrangler・seed・reset・backup は、すべてこの値を使う
+OSUSUME_DATA_DIR = "{{ get_env(name='OSUSUME_DATA_DIR', default=env.HOME ~ '/Library/Application Support/osusume-cho') }}"
+
+[tasks.prepare]
+description = "データの置き場を作る。worktree の中に残った古い状態があれば移す（何度実行しても同じ）"
+hide = true
+run = "node scripts/data.ts prepare"
+
+[tasks.setup]
+description = "初回セットアップ（依存インストール、.dev.vars 作成、ローカル D1 のマイグレーション、サンプルデータ投入）。何度実行しても同じ状態になる。サンプルは、場所がまだ 1 件も無く、消したこともないときだけ入る"
+run = [
+  "pnpm install --frozen-lockfile",
+  "test -f .dev.vars || cp .dev.vars.example .dev.vars",
+  "mise run migrate",
+  "node seed/seed.mjs --if-empty",
+]
+
+[tasks.migrate]
+description = "ローカル D1 にマイグレーションを適用する"
+depends = ["prepare"]
+run = 'pnpm exec wrangler d1 migrations apply DB --local --persist-to "$OSUSUME_DATA_DIR/state"'
+
+[tasks.seed]
+description = "サンプルデータをローカル D1 / R2 に入れ直す（場所があっても、消したあとでも入れる）。友達リンクと質問のトークンは、初めに作った乱数のまま変えない"
+depends = ["prepare"]
+run = "node seed/seed.mjs"
+
+[tasks.dev]
+description = "開発サーバーを起動する（この Mac の localhost だけ。http://localhost:5173）"
+depends = ["prepare"]
+run = "pnpm exec vite dev --host localhost"
+
+[tasks.lan]
+description = "同じ Wi-Fi の iPhone から開けるように開発サーバーを起動する（URL を表示する）"
+depends = ["prepare"]
+run = '''
+name="$(scutil --get LocalHostName 2>/dev/null || hostname -s)"
+ip="$(ipconfig getifaddr en0 || ipconfig getifaddr en1 || true)"
+key="$(node -e 'import("./owner-gate.ts").then((m) => console.log(m.ownerKey()))')"
+echo "自分の iPhone で開く URL（鍵付き。ほかの人に送らない）:"
+echo "  http://${name}.local:5173/?key=${key}"
+[ -n "$ip" ] && echo "  http://${ip}:5173/?key=${key}"
+echo
+exec pnpm exec vite dev --host 0.0.0.0
+'''
+
+[tasks.test]
+description = "テストを実行する（Workers ランタイム上の本物のローカル D1 / R2 と、Node 上の小さなテスト）"
+run = "pnpm test"
+
+[tasks.check]
+description = "型チェックとテストをまとめて実行する"
+run = [
+  "pnpm run typecheck",
+  "mise run test",
+]
+
+[tasks.remove-samples]
+description = "【サンプル】のデータだけを消す（固定の id の場所・友達リンク・質問と、その写真。自分のデータには触らない）。消したあとは setup を何度実行しても戻らない"
+depends = ["prepare"]
+run = "node seed/seed.mjs --remove"
+
+[tasks.reset]
+description = "ローカルの D1 / R2（state/）を全部消して、マイグレーションとサンプルデータを入れ直す。自分で登録した場所も消える（--yes が必要。消す前に自動で backups/ に取る。開発サーバーは止めてから）"
+usage = 'flag "--yes" help="自分のデータが消えることを承知で実行する"'
+run = '''
+set -eu
+if [ "${usage_yes:-false}" != "true" ]; then
+  echo "中止しました。reset は、自分で登録した場所・写真・友達リンクを含むローカルの D1 / R2 をすべて消します。" >&2
+  echo "  残したいなら先に: mise run backup" >&2
+  echo "  サンプルだけ消したいなら: mise run remove-samples" >&2
+  echo "  本当に消すなら: mise run reset --yes（消す前に自動でバックアップします）" >&2
+  exit 1
+fi
+node scripts/data.ts reset
+mise run migrate
+node seed/seed.mjs
+'''
+
+[tasks.clear-login]
+description = "パスワードを忘れたとき用。この Mac の帳面のログインだけを消す（場所や写真は残る）。次に開いたとき、登録し直せる"
+depends = ["prepare"]
+run = """
+pnpm exec wrangler d1 execute DB --local --persist-to "$OSUSUME_DATA_DIR/state" --command "DELETE FROM passwords WHERE user_id = 'owner'; DELETE FROM sessions WHERE user_id = 'owner'; UPDATE users SET google_sub = NULL, email = NULL, picture = NULL WHERE id = 'owner'; DELETE FROM login_attempts"
+"""
+
+[tasks.backup]
+description = "ローカルの D1 / R2 を $OSUSUME_DATA_DIR/backups/<日時>/ にコピーする。動いている最中でも、行があって中身が無い状態は写さない（確かめて、だめなら取り直す）"
+depends = ["prepare"]
+run = "node scripts/data.ts backup"
+
+[tasks.restore]
+description = "バックアップで state/ を置き換える（開発サーバーを止めてから。いまの状態は先に backups/ へ退避する）"
+usage = 'arg "<folder>" help="backups/ の中のフォルダ名、またはそのパス"'
+run = 'node scripts/data.ts restore "$usage_folder"'

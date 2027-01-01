@@ -1,0 +1,6 @@
+# ローカル専用。APP_ENV が local（公開したら production）のときだけ /api/* が応答する。
+# wrangler.jsonc には書かない（うっかりデプロイしても何も公開されないようにするため）。
+APP_ENV=local
+# Google ログインを足すとき用（いまは ID とパスワード）。Google Cloud の「OAuth クライアント ID」で作る（手順は README）。空なら Google ログインは出ない
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
