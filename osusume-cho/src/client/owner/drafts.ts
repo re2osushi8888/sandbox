@@ -110,11 +110,8 @@ export function loadDraft(mode: FlowMode): Loaded {
 
 /** この端末の下書きを全部消す（別の人がログインしたとき） */
 export function clearDrafts() {
-  try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith("osusume:draft:") || key === UNFINISHED) localStorage.removeItem(key);
-  } catch {
-    // localStorage が使えない環境には、下書きも無い
-  }
+  // 書けない環境には、下書きも無い（store が握りつぶす）
+  for (const key of store.keys()) if (key.startsWith("osusume:draft:") || key === UNFINISHED) store.remove(key);
 }
 
 // ---------- 場所は作れたが、写真が送れていない入力 ----------

@@ -1,6 +1,7 @@
-import { type FormEvent, useEffect, useState } from "react";
-import type { AuthOptions } from "../../shared/types";
+import { useQuery } from "@tanstack/react-query";
+import { type FormEvent, useState } from "react";
 import { authApi, messageOf, ownerApi } from "../lib/api";
+import { authOptions } from "../lib/queries";
 import { confirmAction, toast } from "../ui/feedback";
 import { IconChevron, IconGoogle } from "../ui/icons";
 import { Sheet, useSheetClose } from "../ui/Sheet";
@@ -10,13 +11,10 @@ import { useSession } from "./session";
 
 export function Settings() {
   const { me, logout } = useSession();
-  const [options, setOptions] = useState<AuthOptions | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [changing, setChanging] = useState(false);
-  useEffect(() => {
-    // 調べられなければ、つなぐボタンを出さないだけ
-    if (!me.linked) authApi.options().then(setOptions, () => {});
-  }, [me.linked]);
+  // 調べられなければ、つなぐボタンを出さないだけ
+  const { data: options } = useQuery({ ...authOptions, enabled: !me.linked });
 
   const onLogout = async () => {
     if (!(await confirmAction("ログアウトしますか？", "場所やリンクはそのまま残ります。", "ログアウト"))) return;

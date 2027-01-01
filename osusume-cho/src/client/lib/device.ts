@@ -130,6 +130,14 @@ export const store = {
       // プライベートブラウズなどで書けないときは諦める
     }
   },
+  /** 保存されている鍵の一覧（書けない環境では空） */
+  keys(): string[] {
+    try {
+      return Object.keys(localStorage);
+    } catch {
+      return [];
+    }
+  },
   remove(key: string) {
     try {
       localStorage.removeItem(key);
@@ -138,3 +146,14 @@ export const store = {
     }
   },
 };
+
+export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+/** localStorage そのもの（取得の内容を残す persist.ts 用）。使えない（ブロックされている）ときは null */
+export function safeStorage(): StorageLike | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}

@@ -79,6 +79,7 @@ export function PlaceSearch({ search, onPick, initialQuery = "", onQueryChange, 
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- 呼び出し側が選ぶ prop（既定は付けない）。開いた直後に打ち始める画面だけ true にする
             autoFocus={autoFocus}
           />
         </label>

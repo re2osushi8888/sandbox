@@ -1,3 +1,4 @@
+import type { PhotoUrl } from "../lib/api";
 import { useState } from "react";
 import type { OwnerPlace } from "../../shared/types";
 import { useBackToClose } from "../lib/nav";
@@ -6,12 +7,13 @@ import { formatMonth } from "../lib/format";
 import { IconClose, IconExternal, IconLock } from "../ui/icons";
 import { Sheet, useSheetClose } from "../ui/Sheet";
 import { Tag } from "../ui/parts";
+import { CopyToWant } from "./CopyToWant";
 import { MiniMap } from "./MiniMap";
 import { Viewer } from "./Viewer";
 
 interface Props {
   place: AnyPlace;
-  photoUrl: (id: string) => string;
+  photoUrl: PhotoUrl;
   onClose: () => void;
   onEdit?: (p: OwnerPlace) => void;
   onMarkWent?: (p: OwnerPlace) => void;
@@ -38,11 +40,20 @@ function Content({ place, photoUrl, onEdit, onMarkWent }: Omit<Props, "onClose">
             <div
               className="dphotos-scroll"
               onScroll={(e) => setIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 横にスクロールする領域。キーボードの人が矢印で写真をめくれるよう、フォーカスできるようにする（WCAG 2.1.1）
               tabIndex={0}
               aria-label={`${place.name}の写真`}
             >
               {place.photoIds.map((id, i) => (
-                <button key={id} type="button" className="dphoto" onClick={() => setViewer(i)} aria-label={`写真 ${i + 1} を大きく見る`}>
+                <button
+                  key={id}
+                  type="button"
+                  className="dphoto"
+                  onClick={() => setViewer(i)}
+                  aria-label={`写真 ${i + 1} を大きく見る`}
+                  // 1枚目は、一覧で読み込み済みの小さな版を下に敷く。大きな版が届くまでの間も、枠は同じ大きさのまま絵が見える
+                  style={i === 0 ? { backgroundImage: `url(${photoUrl(id, "small")})` } : undefined}
+                >
                   <img src={photoUrl(id)} alt="" decoding="async" loading={i === 0 ? "eager" : "lazy"} draggable={false} />
                 </button>
               ))}
@@ -92,6 +103,7 @@ function Content({ place, photoUrl, onEdit, onMarkWent }: Omit<Props, "onClose">
             </div>
           )}
           {place.note && <p className="detail-note">{place.note}</p>}
+          <CopyToWant placeId={place.id} />
           {owner?.status === "want" && (owner.reason || owner.sourceName) && (
             <div className="reason">
               <p className="reason-by">{owner.sourceName ? `${owner.sourceName}さんのおすすめ` : "気になった理由"}</p>

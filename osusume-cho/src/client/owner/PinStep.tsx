@@ -1,5 +1,5 @@
 import type { Map as MlMap } from "maplibre-gl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { PlaceCandidate } from "../../shared/types";
 import { metersBetween } from "../../shared/region";
 import { ownerApi } from "../lib/api";
@@ -14,18 +14,20 @@ const SAME_PLACE_M = 300;
 export function PinStep({ initial, center, zoom, onDone, onSkip }: { initial: PlaceCandidate | null; center: [number, number] | null; zoom: number; onDone: (spot: { lat: number; lon: number; address: string | null }, found: PlaceCandidate | null) => void; onSkip: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "failed">(() => (webglAvailable() ? "loading" : "failed"));
 
   const [locating, setLocating] = useState(false);
 
   // 選んだら検索欄を作り直して、結果の一覧を閉じる（地図が見えるように）
   const [picked, setPicked] = useState<{ place: PlaceCandidate | null; count: number }>({ place: initial, count: 0 });
 
+  // 中心とズームは、地図を作る最初の1回だけ使う
+  const start = useEffectEvent(() => ({ center: center ?? TOKYO, zoom }));
   useEffect(() => {
-    if (!webglAvailable()) return setState("failed");
+    if (!webglAvailable()) return;
     let cancelled = false;
     let map: MlMap | undefined;
-    createMap({ container: box.current!, center: center ?? TOKYO, zoom, pitchWithRotate: false, dragRotate: false })
+    createMap({ container: box.current!, ...start(), pitchWithRotate: false, dragRotate: false })
       .then((m) => {
         if (cancelled) return m.remove();
         map = m;
@@ -39,8 +41,6 @@ export function PinStep({ initial, center, zoom, onDone, onSkip }: { initial: Pl
       mapRef.current = null;
       map?.remove();
     };
-    // 中心は最初の1回だけ使う
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (state === "failed") {

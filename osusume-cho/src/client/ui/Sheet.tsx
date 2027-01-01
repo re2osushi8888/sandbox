@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useLatest } from "../lib/latest";
 
 // 下から出る画面。閉じる方法は ×・背景・下へのスワイプ・Esc・戻るボタン（戻るは呼び出し側が URL で扱う）
 
@@ -20,8 +21,7 @@ function syncInert() {
 
 /** 全面の入力画面で、Esc を「閉じる前に聞く」に変える。確認のシートなどが重なっているときは、そちらに任せる */
 export function useEscape(onEscape: () => void) {
-  const latest = useRef(onEscape);
-  latest.current = onEscape;
+  const latest = useLatest(onEscape);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || stack.length !== 1) return;
@@ -31,7 +31,7 @@ export function useEscape(onEscape: () => void) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [latest]);
 }
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -51,8 +51,7 @@ export function Sheet({ label, onClose, children, variant = "sheet", swipeToClos
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [closing, setClosing] = useState(false);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const onCloseRef = useLatest(onClose);
   const closingRef = useRef(false);
 
   const requestClose = useCallback(() => {
@@ -61,7 +60,7 @@ export function Sheet({ label, onClose, children, variant = "sheet", swipeToClos
     setClosing(true);
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.setTimeout(() => onCloseRef.current(), reduce ? 0 : EXIT_MS);
-  }, []);
+  }, [onCloseRef]);
 
   // フォーカスの出入りと、背面を触れなくする処理
   useEffect(() => {

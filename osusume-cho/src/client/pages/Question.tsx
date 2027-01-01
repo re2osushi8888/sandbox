@@ -1,7 +1,9 @@
-import { type FormEvent, useEffect, useState } from "react";
-import type { PlaceCandidate, PublicQuestion } from "../../shared/types";
+import { useQuery } from "@tanstack/react-query";
+import { type FormEvent, useState } from "react";
+import type { PlaceCandidate } from "../../shared/types";
 import { ApiFailure, messageOf, questionApi } from "../lib/api";
 import { store } from "../lib/device";
+import { publicQuestionOptions } from "../lib/queries";
 import { PlaceSearch } from "../ui/PlaceSearch";
 import { Skeleton, Spinner } from "../ui/parts";
 import { NotFound } from "./NotFound";
@@ -14,29 +16,16 @@ type Step = "find" | "confirm" | "write" | "thanks";
 /** 友達が開く /q/:token。ほかの画面へは出られない */
 export function QuestionPage({ token }: { token: string }) {
   const api = questionApi(token);
-  const [question, setQuestion] = useState<PublicQuestion | null>(null);
-  const [gone, setGone] = useState(false);
-  const [loadError, setLoadError] = useState<unknown>(null);
-  const [attempt, setAttempt] = useState(0);
+  // 質問の中身は端末に残さない（lib/persist.ts）。入力中に取り直して画面を替えないよう、戻ったときの取り直しはしない
+  const loaded = useQuery({ ...publicQuestionOptions(token), refetchOnWindowFocus: false });
+  const question = loaded.data ?? null;
+  const [answerGone, setGone] = useState(false);
+  const gone = answerGone || (loaded.error instanceof ApiFailure && loaded.error.kind === "not_found");
+  const loadError = question === null && !gone ? loaded.error : null;
   const [step, setStep] = useState<Step>("find");
   const [pick, setPick] = useState<Pick | null>(null);
   const [typedName, setTypedName] = useState("");
   const [sentCount, setSentCount] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoadError(null);
-    api.get(controller.signal).then(
-      setQuestion,
-      (error: unknown) => {
-        if (controller.signal.aborted) return;
-        if (error instanceof ApiFailure && error.kind === "not_found") setGone(true);
-        else setLoadError(error);
-      },
-    );
-    return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt]);
 
   if (gone) return <NotFound />;
 
@@ -54,7 +43,7 @@ export function QuestionPage({ token }: { token: string }) {
             <div className="empty" role="alert">
               <h1 className="empty-title">読み込めませんでした</h1>
               <p className="empty-body">{messageOf(loadError)}</p>
-              <button type="button" className="btn btn-primary" onClick={() => setAttempt((n) => n + 1)}>
+              <button type="button" className="btn btn-primary" onClick={() => void loaded.refetch()}>
                 もう一度試す
               </button>
             </div>

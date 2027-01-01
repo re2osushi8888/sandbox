@@ -1,15 +1,17 @@
 import type { Map as MlMap } from "maplibre-gl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { type AnyPlace, placeEmoji } from "../lib/filter";
 import { createMap, loadMapLibre, webglAvailable } from "../lib/maplibre";
 
 /** 詳細の小さな地図。動かせない（スクロールのじゃまをしない） */
 export function MiniMap({ place }: { place: AnyPlace & { lat: number; lon: number } }) {
   const box = useRef<HTMLDivElement>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(() => !webglAvailable());
+  // 地図は作った時点の場所で描く。名前などが変わっても作り直さない
+  const emoji = useEffectEvent(() => placeEmoji(place));
 
   useEffect(() => {
-    if (!webglAvailable()) return setFailed(true);
+    if (!webglAvailable()) return;
     let cancelled = false;
     let map: MlMap | undefined;
     // シートが上がりきってから作る（アニメーションを重くしない）
@@ -23,7 +25,7 @@ export function MiniMap({ place }: { place: AnyPlace & { lat: number; lon: numbe
           el.className = "pin";
           const face = document.createElement("span");
           face.className = "pin-face";
-          face.textContent = placeEmoji(place);
+          face.textContent = emoji();
           el.append(face);
           new lib.Marker({ element: el, anchor: "center" }).setLngLat([place.lon, place.lat]).addTo(m);
         })

@@ -8,7 +8,7 @@ import { confirmAction, toast } from "../ui/feedback";
 import { IconChevron, IconCopy, IconEye } from "../ui/icons";
 import { EmptyState, ErrorState, LinkBox, Skeleton } from "../ui/parts";
 import { Sheet, useSheetClose } from "../ui/Sheet";
-import { useOwner } from "./store";
+import { useFriends, useOwnerActions, useQuestions } from "./store";
 
 const friendUrl = (f: FriendLink) => `${location.origin}/b/${f.token}`;
 const questionUrl = (q: Question) => `${location.origin}/q/${q.token}`;
@@ -22,12 +22,14 @@ function questionState(q: Question): { open: boolean; label: string } {
 }
 
 export function Friends({ onGoWant }: { onGoWant: () => void }) {
-  const { friends, questions } = useOwner();
+  const friends = useFriends();
+  const questions = useQuestions();
   const [friend, setFriend] = useState<FriendLink | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
 
   const liveFriend = friend && friends.data?.find((f) => f.id === friend.id);
-  const liveQuestion = question && questions.data?.find((q) => q.id === question.id);
+  // 一覧の最初の読み込み中に作った質問は、読み込みを待たずにシートを開く
+  const liveQuestion = question && (questions.data ? questions.data.find((q) => q.id === question.id) : question);
 
   return (
     <div className="page-scroll">
@@ -50,7 +52,7 @@ export function Friends({ onGoWant }: { onGoWant: () => void }) {
         <FriendForm />
         {friends.data === undefined ? (
           friends.error ? (
-            <ErrorState error={friends.error} onRetry={friends.reload} />
+            <ErrorState error={friends.error} onRetry={() => void friends.refetch()} />
           ) : (
             <Skeleton className="sk-row" />
           )
@@ -84,7 +86,7 @@ export function Friends({ onGoWant }: { onGoWant: () => void }) {
         <QuestionForm onCreated={(q) => setQuestion(q)} />
         {questions.data === undefined ? (
           questions.error ? (
-            <ErrorState error={questions.error} onRetry={questions.reload} />
+            <ErrorState error={questions.error} onRetry={() => void questions.refetch()} />
           ) : (
             <Skeleton className="sk-row" />
           )
@@ -150,7 +152,7 @@ function CopyIcon({ url, label }: { url: string; label: string }) {
 }
 
 function FriendForm() {
-  const { friends } = useOwner();
+  const actions = useOwnerActions();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
@@ -159,7 +161,7 @@ function FriendForm() {
     setBusy(true);
     try {
       const created = await ownerApi.createFriend(name.trim());
-      friends.mutate((list) => [created, ...list]);
+      await actions.changeFriends((list) => [created, ...list]);
       setName("");
       toast(`${created.name}さんのリンクを作りました`);
     } catch (error) {
@@ -179,7 +181,7 @@ function FriendForm() {
 }
 
 function QuestionForm({ onCreated }: { onCreated: (q: Question) => void }) {
-  const { questions } = useOwner();
+  const actions = useOwnerActions();
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
@@ -188,7 +190,7 @@ function QuestionForm({ onCreated }: { onCreated: (q: Question) => void }) {
     setBusy(true);
     try {
       const created = await ownerApi.createQuestion(body.trim());
-      questions.mutate((list) => [created, ...list]);
+      await actions.changeQuestions((list) => [created, ...list]);
       setBody("");
       onCreated(created);
     } catch (error) {
@@ -208,7 +210,7 @@ function QuestionForm({ onCreated }: { onCreated: (q: Question) => void }) {
 }
 
 function FriendBody({ friend }: { friend: FriendLink }) {
-  const { friends } = useOwner();
+  const actions = useOwnerActions();
   const close = useSheetClose();
   const [busy, setBusy] = useState(false);
 
@@ -216,7 +218,7 @@ function FriendBody({ friend }: { friend: FriendLink }) {
     setBusy(true);
     try {
       const updated = await ownerApi.friendAction(friend.id, action);
-      friends.mutate((list) => list.map((f) => (f.id === updated.id ? updated : f)));
+      await actions.changeFriends((list) => list.map((f) => (f.id === updated.id ? updated : f)));
       toast(action === "revoke" ? "リンクを止めました" : "新しいリンクにしました");
     } catch (error) {
       toast(messageOf(error), "error");
@@ -274,7 +276,7 @@ function FriendSheet({ friend, onClose }: { friend: FriendLink; onClose: () => v
 }
 
 function QuestionBody({ question, onSeeAnswers }: { question: Question; onSeeAnswers: () => void }) {
-  const { questions } = useOwner();
+  const actions = useOwnerActions();
   const close = useSheetClose();
   const s = questionState(question);
   const [busy, setBusy] = useState(false);
@@ -283,7 +285,7 @@ function QuestionBody({ question, onSeeAnswers }: { question: Question; onSeeAns
     setBusy(true);
     try {
       const updated = await ownerApi.closeQuestion(question.id);
-      questions.mutate((list) => list.map((q) => (q.id === updated.id ? updated : q)));
+      await actions.changeQuestions((list) => list.map((q) => (q.id === updated.id ? updated : q)));
       toast("締め切りました");
     } catch (error) {
       toast(messageOf(error), "error");

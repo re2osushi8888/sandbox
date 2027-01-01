@@ -10,7 +10,7 @@ import { IconClose, IconTrash, IconUp } from "../ui/icons";
 import { Spinner } from "../ui/parts";
 import { Sheet, useEscape, useSheetClose } from "../ui/Sheet";
 import { sameValue } from "./formModel";
-import { useOwner } from "./store";
+import { useLists, useOwnerActions, usePlaces } from "./store";
 
 const SEARCH_FROM = 8;
 
@@ -25,8 +25,8 @@ export function ListEditor({ list }: { list: PlaceList | null }) {
 
 function Body({ list }: { list: PlaceList | null }) {
   const close = useSheetClose();
-  const owner = useOwner();
-  const places = owner.places.data;
+  const actions = useOwnerActions();
+  const places = usePlaces().data;
   const went = useMemo(() => places?.filter((p) => p.status === "went") ?? [], [places]);
   const [started] = useState(() => ({ name: list?.name ?? "", ids: list ? placesIn(list, went).map((p) => p.id) : [] }));
   const [name, setName] = useState(started.name);
@@ -74,7 +74,8 @@ function Body({ list }: { list: PlaceList | null }) {
   };
 
   // 通信が切れて、作れたかどうか分からないまま押し直したときに、同じリストを2つ作らない
-  const known = useRef(new Set(owner.lists.data?.map((l) => l.id)));
+  const currentLists = useLists().data;
+  const known = useRef(new Set(currentLists?.map((l) => l.id)));
   const tried = useRef<string | null>(null);
   const create = async (input: { name: string; placeIds: string[] }) => {
     const lost = tried.current === null ? undefined : (await ownerApi.lists()).find((l) => l.name === tried.current && !known.current.has(l.id));
@@ -88,7 +89,7 @@ function Body({ list }: { list: PlaceList | null }) {
       const patch = { ...(name === started.name ? {} : { name: name.trim() }), ...(sameValue(ids, started.ids) ? {} : { placeIds: ids }) };
       // 変えた項目だけ送る（名前だけ直したときに、ほかで足した場所を消さない）
       const saved = list ? await ownerApi.patchList(list.id, patch) : await create({ name: name.trim(), placeIds: ids });
-      owner.lists.mutate((all) => (list ? all.map((l) => (l.id === saved.id ? saved : l)) : [saved, ...all.filter((l) => l.id !== saved.id)]));
+      await actions.changeLists((all) => (list ? all.map((l) => (l.id === saved.id ? saved : l)) : [saved, ...all.filter((l) => l.id !== saved.id)]));
       return list ? "保存しました" : "リストを作りました";
     });
 
@@ -96,7 +97,7 @@ function Body({ list }: { list: PlaceList | null }) {
     if (!list || !(await confirmAction(`「${list.name}」を削除しますか？`, "消えるのはリストだけです。中の場所と写真は残ります。", "リストを削除する", true))) return;
     void run(async () => {
       await ownerApi.deleteList(list.id);
-      owner.lists.mutate((all) => all.filter((l) => l.id !== list.id));
+      await actions.changeLists((all) => all.filter((l) => l.id !== list.id));
       return "リストを削除しました";
     });
   };

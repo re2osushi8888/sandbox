@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { areaCandidates } from "../../shared/region";
 import type { NewPlace, OwnerPlace, PlaceCandidate, PlaceList, PlacePatch } from "../../shared/types";
 import { messageOf, ownerApi } from "../lib/api";
 import { GENRE_SUGGESTIONS, SCENE_SUGGESTIONS } from "../lib/catalog";
 import { store } from "../lib/device";
 import { currentMonth } from "../lib/format";
+import { cacheEpoch } from "../lib/persist";
 import { closeParams, releaseLeaveGuard, setParams, useLeaveGuard } from "../lib/nav";
 import { choose, confirmAction, toast } from "../ui/feedback";
 import { IconBack, IconCamera, IconClose, IconPin, IconTrash } from "../ui/icons";
@@ -12,12 +13,12 @@ import { PlaceSearch } from "../ui/PlaceSearch";
 import { Segmented, Spinner, TagChip } from "../ui/parts";
 import { Sheet, useEscape, useSheetClose } from "../ui/Sheet";
 import { clearUnfinished, type Draft, draftKey, initialDraft, listUnfinished, loadDraft, markUnfinished, NO_SPOT, startLists } from "./drafts";
-import { buildPatch, type FlowMode, type FormState, loadedForm, sameValue } from "./formModel";
+import { adoptedPatch, buildPatch, type FlowMode, type FormState, loadedForm, sameValue } from "./formModel";
 import { matchAreas } from "./areas";
 import { PinStep } from "./PinStep";
 import { knownPeople, matchPeople } from "./people";
 import { usePhotoQueue } from "./photos";
-import { useOwner } from "./store";
+import { useFriends, useLists, useOwnerActions, usePlaces } from "./store";
 
 // 追加・編集・「行った！」の画面。同じフォームを3つの入口で使う
 
@@ -33,12 +34,11 @@ export function PlaceFlow({ mode }: { mode: FlowMode }) {
 
 function FlowBody({ mode }: { mode: FlowMode }) {
   const close = useSheetClose();
-  const owner = useOwner();
   const [initial] = useState(() => loadDraft(mode));
   const [draft, setDraft] = useState<Draft>(initial.draft);
   const [restored, setRestored] = useState(initial.restored);
   const photos = usePhotoQueue();
-  const places = owner.places.data;
+  const places = usePlaces().data;
 
   // 場所は作れたが写真が送れていない入力。「＋」は新しい場所から始め、続きは聞いてから開く
   const [unfinished, setUnfinished] = useState(() => (mode.kind === "new" ? listUnfinished() : []));
@@ -220,7 +220,7 @@ function FlowBody({ mode }: { mode: FlowMode }) {
                 // 「探す」から、おおよその位置のまま来たとき（リンクが付いているのは、そのときだけ）
                 draft.spot.lat !== null && draft.spot.lon !== null && draft.spot.googleUrl ? { ...draft.spot, lat: draft.spot.lat, lon: draft.spot.lon, name: draft.form.name, area: draft.form.area || null, approximate: true } : null
               }
-              center={draft.spot.lat !== null && draft.spot.lon !== null ? [draft.spot.lon, draft.spot.lat] : lastCenter(owner.places.data)}
+              center={draft.spot.lat !== null && draft.spot.lon !== null ? [draft.spot.lon, draft.spot.lat] : lastCenter(places)}
               zoom={draft.spot.lat !== null ? 16 : 13}
               onDone={(spot, found) =>
                 update({
@@ -292,10 +292,13 @@ interface FormStepProps {
 const MAX_PHOTOS = 10;
 /** 一度に出す候補の数。残りは、名前を打つと出てくる */
 const MAX_PEOPLE = 8;
+const NO_LISTS: PlaceList[] = [];
 type Phase = "text" | "prepare" | "upload" | "publish";
 
 function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, onPickAgain }: FormStepProps) {
-  const owner = useOwner();
+  const actions = useOwnerActions();
+  const places = usePlaces().data;
+  const friends = useFriends().data;
   const { form, spot } = draft;
   const existing = mode.kind === "new" ? null : mode.place;
   const [existingPhotos, setExistingPhotos] = useState<string[]>(existing?.photoIds ?? []);
@@ -305,7 +308,7 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
   // サーバーにある場所。作れていれば、保存し直しても同じ場所を使う（新しく作り直さない）
-  const server = useRef<OwnerPlace | null>(existing ?? (draft.placeId ? (owner.places.data?.find((p) => p.id === draft.placeId) ?? null) : null));
+  const server = useRef<OwnerPlace | null>(existing ?? (draft.placeId ? (places?.find((p) => p.id === draft.placeId) ?? null) : null));
   const [serverPlace, setServerPlace] = useState<OwnerPlace | null>(server.current);
   const setServer = (place: OwnerPlace) => {
     server.current = place;
@@ -316,7 +319,7 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
   const fileInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const went = form.status === "went";
-  const lists = owner.lists.data ?? [];
+  const lists = useLists().data ?? NO_LISTS;
   const isIn = (l: PlaceList) => serverPlace !== null && l.placeIds.includes(serverPlace.id);
   const toggleList = (l: PlaceList) => {
     const { [l.id]: chosen = isIn(l), ...rest } = draft.lists;
@@ -326,25 +329,27 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
   // 公開するつもりなのに、まだ友達に見えない（写真が送れていない、など）
   const stillPrivate = serverPlace !== null && went && form.visibility === "friends" && serverPlace.visibility !== "friends";
 
-  useEffect(() => {
+  // 開いたときの1回だけ
+  const focusName = useEffectEvent(() => {
     if (mode.kind === "new" && !form.name) nameInput.current?.focus({ preventScroll: true });
-    // 開いたときの1回だけ
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => {
+    focusName();
   }, []);
 
-  const everyone = useMemo(() => knownPeople(owner.places.data ?? [], owner.friends.data ?? []), [owner.places.data, owner.friends.data]);
+  const everyone = useMemo(() => knownPeople(places ?? [], friends ?? []), [places, friends]);
   const people = matchPeople(everyone, form.sourceName);
 
-  const areas = useMemo(() => matchAreas(areaCandidates({ ...spot, area: null }, owner.places.data ?? []), owner.places.data ?? [], form.area), [spot, owner.places.data, form.area]);
+  const areas = useMemo(() => matchAreas(areaCandidates({ ...spot, area: null }, places ?? []), places ?? [], form.area), [spot, places, form.area]);
 
   const used = useMemo(() => {
     const count = (kind: "genre" | "scene") => {
       const m = new Map<string, number>();
-      for (const p of owner.places.data ?? []) for (const t of p.tags[kind]) m.set(t, (m.get(t) ?? 0) + 1);
+      for (const p of places ?? []) for (const t of p.tags[kind]) m.set(t, (m.get(t) ?? 0) + 1);
       return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
     };
     return { genre: count("genre"), scene: count("scene") };
-  }, [owner.places.data]);
+  }, [places]);
 
   const pickFiles = (list: FileList | null) => {
     if (!list) return;
@@ -386,6 +391,7 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
     setBusy(true);
     setPhase("text");
     setError(null);
+    const epoch = cacheEpoch();
     try {
       const current = server.current;
       const publishing = form.status === "went" && form.visibility === "friends" && current?.visibility !== "friends";
@@ -404,15 +410,24 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
       // 1. 場所（文字）を先に保存する。写真が失敗しても、文字は残る
       let place = current;
       if (!place) {
-        place = await adoptIfCreated().catch(() => null);
-        if (!place) {
+        const found = await adoptIfCreated().catch(() => null);
+        if (found) place = found;
+        else {
           const input = newPlaceInput();
           attempt.current = { name: input.name, since: new Date(Date.now() - 2000).toISOString() };
           place = await ownerApi.createPlace(input);
         }
         attempt.current = null;
+        // 返事を待つ間にログアウトや別の人のログインがあれば、下書きや「続き」の印を書かない
+        if (epoch !== cacheEpoch()) return;
         setServer(place);
         onCreated(place);
+        const patch = found ? adoptedPatch(found, form, spot) : {};
+        if (Object.keys(patch).length > 0) {
+          place = await ownerApi.patchPlace(place.id, patch);
+          setServer(place);
+          update({ loaded: loadedForm(place) });
+        }
       } else {
         // 読み込んだ値から変えた項目だけ送る。触っていない項目は、ほかで変わっていても戻さない
         const patch: PlacePatch = buildPatch(draft.loaded ?? loadedForm(place), form);
@@ -422,13 +437,13 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
           update({ loaded: loadedForm(place) });
         }
       }
-      owner.upsertPlace(place);
-      if (place.status === "want") owner.lists.reload(); // 「行きたい」に戻すと、サーバーがリストから外す
+      await actions.upsertPlace(place);
+      if (place.status === "want") actions.refetchLists(); // 「行きたい」に戻すと、サーバーがリストから外す
       else if (Object.keys(draft.lists).length > 0) {
         const id = place.id;
         const wanted = (await ownerApi.lists()).filter((l) => draft.lists[l.id] ?? l.placeIds.includes(id)).map((l) => l.id);
         const saved = await ownerApi.setPlaceLists(id, wanted);
-        owner.lists.mutate(() => saved);
+        await actions.changeLists(() => saved);
         update({ lists: {} });
       }
 
@@ -448,12 +463,12 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
       if (place.status === "went" && place.visibility !== form.visibility && (form.visibility === "private" || allSent)) {
         place = await ownerApi.patchPlace(place.id, { visibility: form.visibility });
         setServer(place);
-        owner.upsertPlace(place);
+        await actions.upsertPlace(place);
       }
       // 写真の枚数を一覧に反映する
       if (toSend > 0) {
         const fresh = (await ownerApi.places().catch(() => null))?.find((p) => p.id === place!.id);
-        if (fresh) owner.upsertPlace(fresh);
+        if (fresh) await actions.upsertPlace(fresh);
       }
 
       if (!allSent) return; // 送れなかった写真の案内は、下に出る（各写真の「再送」）
@@ -475,7 +490,7 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
     setBusy(true);
     try {
       await ownerApi.deletePlace(existing.id);
-      owner.removePlace(existing.id);
+      await actions.removePlace(existing.id);
       onFinish("削除しました");
     } catch (e) {
       setError(messageOf(e));
@@ -491,7 +506,7 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
       if (server.current) {
         const next = { ...server.current, photoIds: server.current.photoIds.filter((x) => x !== id) };
         setServer(next);
-        owner.upsertPlace(next);
+        await actions.upsertPlace(next);
       }
     } catch (e) {
       toast(messageOf(e), "error");
@@ -504,7 +519,7 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
     if (!place) return photos.reprocess(key);
     if (!(await photos.uploadOne(place.id, key))) return;
     const fresh = (await ownerApi.places().catch(() => null))?.find((p) => p.id === place.id);
-    if (fresh) owner.upsertPlace(fresh);
+    if (fresh) await actions.upsertPlace(fresh);
   };
 
   const failedPhotos = photos.items.filter((i) => i.status === "error");
@@ -574,7 +589,7 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
           <div className="ptiles">
             {existingPhotos.map((id) => (
               <div key={id} className="ptile">
-                <img src={ownerApi.photoUrl(id)} alt="" loading="lazy" decoding="async" />
+                <img src={ownerApi.photoUrl(id, "small")} alt="" loading="lazy" decoding="async" />
                 <button type="button" className="ptile-x" aria-label="この写真を削除" onClick={() => removeExisting(id)}>
                   <IconClose size={14} />
                 </button>

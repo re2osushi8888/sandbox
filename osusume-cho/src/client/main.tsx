@@ -1,7 +1,9 @@
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { useViewportVars } from "./lib/device";
 import { usePath } from "./lib/nav";
+import { persistOptions, queryClient } from "./lib/queryClient";
 import { FriendBook, Preview } from "./pages/BookPage";
 import { NotFound } from "./pages/NotFound";
 import { QuestionPage } from "./pages/Question";
@@ -42,6 +44,8 @@ function Router() {
 const container = document.getElementById("root")! as HTMLElement & { _root?: ReturnType<typeof createRoot> };
 (container._root ??= createRoot(container)).render(
   <StrictMode>
-    <Router />
+    <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+      <Router />
+    </PersistQueryClientProvider>
   </StrictMode>,
 );

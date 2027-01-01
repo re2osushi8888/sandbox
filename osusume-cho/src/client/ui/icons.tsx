@@ -96,11 +96,6 @@ export const IconCopy = (p: P) => (
     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
   </Svg>
 );
-export const IconCheck = (p: P) => (
-  <Svg strokeWidth={2.6} {...p}>
-    <path d="M20 6 9 17l-5-5" />
-  </Svg>
-);
 export const IconTrash = (p: P) => (
   <Svg {...p}>
     <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />

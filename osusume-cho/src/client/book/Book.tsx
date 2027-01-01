@@ -1,3 +1,4 @@
+import type { PhotoUrl } from "../lib/api";
 import { useCallback, useMemo, useState } from "react";
 import { applyFilter, filterFromParams, isFiltering, type AnyPlace } from "../lib/filter";
 import { closeParams, openParams, setParams, useCloseStale, useParams } from "../lib/nav";
@@ -18,7 +19,7 @@ interface BookProps {
   /** 最初の画面になるとき（onBack が無いとき）の見出し */
   title?: string;
   places: AnyPlace[];
-  photoUrl: (id: string) => string;
+  photoUrl: PhotoUrl;
   /** 友達の画面には出ない操作（編集、「自分だけ」の印、この条件で送る）を足す */
   owner?: OwnerActions;
   active: boolean;

@@ -1,12 +1,14 @@
+import type { PhotoUrl } from "../lib/api";
 import type { LngLatBoundsLike, Map as MlMap, Marker } from "maplibre-gl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { type AnyPlace, placeEmoji } from "../lib/filter";
+import { useLatest } from "../lib/latest";
 import { createMap, loadMapLibre, TOKYO, webglAvailable } from "../lib/maplibre";
 import { PlaceThumb } from "./PlaceThumb";
 
 interface Props {
   places: AnyPlace[];
-  photoUrl: (id: string) => string;
+  photoUrl: PhotoUrl;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onOpen: (id: string) => void;
@@ -80,27 +82,29 @@ function clusterElement(count: number, onTap: () => void): HTMLElement {
   return el;
 }
 
+/** 地図を作れない端末（WebGL なし）は、作ろうとせずに最初から失敗とする */
+const startState = () => (webglAvailable() ? "loading" : "failed");
+
 export function MapView({ places, photoUrl, selectedId, onSelect, onOpen, topInset, numbered = false, onFallback }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
   const markers = useRef(new Map<string, { marker: Marker; el: HTMLElement }>());
-  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "failed">(startState);
   const [attempt, setAttempt] = useState(0);
   const located = useMemo(() => places.filter(hasPoint), [places]);
   const hidden = places.length - located.length;
   const numbers = useMemo(() => (numbered ? new Map(places.map((p, i) => [p.id, i + 1])) : null), [places, numbered]);
-  const latest = useRef({ located, selectedId, onSelect, numbers });
-  latest.current = { located, selectedId, onSelect, numbers };
+  const latest = useLatest({ located, selectedId, onSelect, numbers, topInset });
 
   // 地図の準備
   useEffect(() => {
-    setState("loading");
-    if (!webglAvailable()) return setState("failed");
+    if (!webglAvailable()) return;
+    const pins = markers.current;
     let cancelled = false;
     let map: MlMap | undefined;
     let timeout = 0;
     const bounds = boundsOf(latest.current.located);
-    createMap({ container: box.current!, center: TOKYO, zoom: 10, pitchWithRotate: false, dragRotate: false, touchPitch: false, bounds, fitBoundsOptions: fitOptions(topInset, false, true) })
+    createMap({ container: box.current!, center: TOKYO, zoom: 10, pitchWithRotate: false, dragRotate: false, touchPitch: false, bounds, fitBoundsOptions: fitOptions(latest.current.topInset, false, true) })
       .then((m) => {
         if (cancelled) return m.remove();
         map = m;
@@ -123,14 +127,13 @@ export function MapView({ places, photoUrl, selectedId, onSelect, onOpen, topIns
     return () => {
       cancelled = true;
       clearTimeout(timeout);
-      for (const { marker } of markers.current.values()) marker.remove();
-      markers.current.clear();
+      for (const { marker } of pins.values()) marker.remove();
+      pins.clear();
       mapRef.current = null;
       map?.remove();
     };
-    // 画面の高さが変わっても作り直さない
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt]);
+    // 画面の高さ（topInset）が変わっても作り直さない。作るときの値は latest から読む
+  }, [attempt, latest]);
 
   const renderMarkers = useCallback(async () => {
     const map = mapRef.current;
@@ -168,22 +171,25 @@ export function MapView({ places, photoUrl, selectedId, onSelect, onOpen, topIns
         markers.current.delete(key);
       }
     }
-  }, [topInset]);
+  }, [topInset, latest]);
 
   // 地図ができたら、結果が変わるたびにピンを作り直して全体が入るように動かす
   const resultsKey = located.map((p) => `${numbers?.get(p.id) ?? ""}:${p.id}`).join(",");
   const firstFit = useRef(true);
-  useEffect(() => {
+  // 結果の並びが変わったとき（resultsKey）だけ動かす。選択や高さが変わっただけでは動かさない
+  const refit = useEffectEvent(() => {
     const map = mapRef.current;
     if (state !== "ready" || !map) return;
     for (const { marker } of markers.current.values()) marker.remove();
     markers.current.clear();
     void renderMarkers();
     const b = boundsOf(located);
-    if (b) map.fitBounds(b, { ...fitOptions(topInset, latest.current.selectedId !== null), duration: firstFit.current ? 0 : 500 });
+    if (b) map.fitBounds(b, { ...fitOptions(topInset, selectedId !== null), duration: firstFit.current ? 0 : 500 });
     firstFit.current = false;
     if (selectedId && !located.some((p) => p.id === selectedId)) onSelect(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => {
+    refit();
   }, [state, resultsKey]);
 
   useEffect(() => {
@@ -195,14 +201,17 @@ export function MapView({ places, photoUrl, selectedId, onSelect, onOpen, topIns
   }, [state, renderMarkers]);
 
   // 選んだ場所へ寄る。下のカードに隠れない位置へ
-  useEffect(() => {
+  // 選んだ場所が変わったときだけ動かす
+  const moveToSelected = useEffectEvent(() => {
     const map = mapRef.current;
     if (state !== "ready" || !map) return;
     void renderMarkers();
     const p = located.find((x) => x.id === selectedId);
     if (p) map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 14), padding: { top: topInset, bottom: CARD_AREA, left: 0, right: 0 }, duration: 380 });
     else map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 0 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => {
+    moveToSelected();
   }, [selectedId, state]);
 
   const open = state === "ready" && selectedId !== null && located.some((p) => p.id === selectedId);
@@ -219,7 +228,10 @@ export function MapView({ places, photoUrl, selectedId, onSelect, onOpen, topIns
           <h2 className="empty-title">地図を表示できませんでした</h2>
           <p className="empty-body">通信の状態か、この端末の地図機能の問題かもしれません。一覧はそのまま使えます。</p>
           <div className="btn-row">
-            <button type="button" className="btn btn-primary" onClick={() => setAttempt((n) => n + 1)}>
+            <button type="button" className="btn btn-primary" onClick={() => {
+                setState(startState());
+                setAttempt((n) => n + 1);
+              }}>
               もう一度試す
             </button>
             <button type="button" className="btn btn-soft" onClick={onFallback}>
@@ -270,7 +282,7 @@ function Carousel({
 }: {
   places: Located[];
   numbers: Map<string, number> | null;
-  photoUrl: (id: string) => string;
+  photoUrl: PhotoUrl;
   selectedId: string | null;
   open: boolean;
   onSelect: (id: string) => void;

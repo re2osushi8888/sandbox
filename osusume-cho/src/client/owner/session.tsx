@@ -1,11 +1,13 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Me } from "../../shared/types";
 import { BookSkeleton } from "../book/Book";
-import { ApiFailure, authApi, LOGIN_EVENT, ownerApi, OWNER_ONLY_MESSAGE } from "../lib/api";
-import { store } from "../lib/device";
+import { ApiFailure, authApi, LOGIN_EVENT, OWNER_ONLY_MESSAGE } from "../lib/api";
 import { navigate } from "../lib/nav";
+import { isUserSwitch, WIPED_KEY, wipeOwnerCache } from "../lib/persist";
+import { persister, storage } from "../lib/queryClient";
+import { meOptions, setOwnMe } from "../lib/queries";
 import { ErrorState } from "../ui/parts";
-import { clearDrafts } from "./drafts";
 import { Login } from "./Login";
 
 interface Session {
@@ -19,65 +21,74 @@ interface Session {
 const Ctx = createContext<Session | null>(null);
 export const useSession = () => useContext(Ctx)!;
 
-const USER_KEY = "osusume:user";
-
-/** この端末を別の人が使い始めたら、前の人の下書きを見せない */
-function rememberUser(id: string) {
-  const last = store.get<string>(USER_KEY);
-  if (last !== null && last !== id) clearDrafts();
-  store.set(USER_KEY, id);
-}
-
-type State = { kind: "loading" } | { kind: "login" } | { kind: "error"; error: unknown } | { kind: "ready"; me: Me };
+const isLoginFailure = (error: unknown) => error instanceof ApiFailure && error.kind === "login";
 
 /** ログインしていれば中身を、していなければログイン画面を出す */
 export function SessionGate({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>({ kind: "loading" });
-  const load = useCallback(() => {
-    setState({ kind: "loading" });
-    ownerApi.me().then(
-      (me) => {
-        rememberUser(me.id);
-        setState({ kind: "ready", me });
-      },
-      (error: unknown) => setState(error instanceof ApiFailure && error.kind === "login" ? { kind: "login" } : { kind: "error", error }),
-    );
-  }, []);
-  useEffect(load, [load]);
+  const client = useQueryClient();
+  const [loggedOut, setLoggedOut] = useState(false);
+  /** 別の人に替わったら増やして、中身を作り直す（開いていたシートや入力を持ち越さない） */
+  const [generation, setGeneration] = useState(0);
 
-  // 使っている途中でログインが切れたとき。入力中の下書きは残っている
+  /** 前の人の内容を、メモリと端末から消してから、ログイン画面にする */
+  const toLogin = useCallback(() => {
+    wipeOwnerCache(client, persister, storage);
+    setLoggedOut(true);
+  }, [client]);
+
+  // 使っている途中でログインが切れたとき（取得が複数同時に 401 になっても、画面の切り替えは1回）。入力中の下書きは残っている
   useEffect(() => {
-    const onLogin = () => setState({ kind: "login" });
-    window.addEventListener(LOGIN_EVENT, onLogin);
-    return () => window.removeEventListener(LOGIN_EVENT, onLogin);
-  }, []);
+    // 別のタブでログアウト・別の人のログインがあったとき。内容は queryClient.ts が消すので、画面だけ替える
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === WIPED_KEY) setLoggedOut(true);
+      else if (isUserSwitch(e)) {
+        setLoggedOut(false);
+        setGeneration((n) => n + 1);
+      }
+    };
+    window.addEventListener(LOGIN_EVENT, toLogin);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(LOGIN_EVENT, toLogin);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [toLogin]);
 
-  const me = state.kind === "ready" ? state.me : null;
+  if (loggedOut) return <Login onLogin={() => setLoggedOut(false)} />;
+  return <Authed key={generation} onLeave={toLogin}>{children}</Authed>;
+}
+
+function Authed({ children, onLeave }: { children: ReactNode; onLeave: () => void }) {
+  const client = useQueryClient();
+  const query = useQuery(meOptions);
+  const me = query.data;
+
   const session = useMemo<Session | null>(() => {
     const leave = () => {
       navigate("/", { replace: true });
-      setState({ kind: "login" });
+      onLeave();
     };
     return (
-      me && {
+      me ? {
         me,
-        setMe: (next) => setState({ kind: "ready", me: next }),
+        setMe: (next) => setOwnMe(client, next),
         leave,
         logout: async () => {
           await authApi.logout();
           leave();
         },
-      }
+      } : null
     );
-  }, [me]);
+  }, [me, client, onLeave]);
 
+  // この端末はもう持ち主のものではないと言われたら、残っていた内容も出さない
+  if (query.error instanceof ApiFailure && query.error.kind === "owner_only") return <OwnerOnly />;
   if (session) return <Ctx.Provider value={session}>{children}</Ctx.Provider>;
-  if (state.kind === "login") return <Login onLogin={load} />;
-  if (state.kind === "error") {
-    if (state.error instanceof ApiFailure && state.error.kind === "owner_only") return <OwnerOnly />;
+  // ログインが切れたとき（LOGIN_EVENT でログイン画面に替わる）は、エラーを見せない
+  if (query.error && !isLoginFailure(query.error)) {
     return (
       <div className="gate">
-        <ErrorState error={state.error} onRetry={load} />
+        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       </div>
     );
   }

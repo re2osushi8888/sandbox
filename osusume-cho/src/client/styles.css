@@ -1721,7 +1721,7 @@ html[data-overlay] .toasts {
   height: 100%;
   padding: 0;
   border: 0;
-  background: none;
+  background: none center / cover;
   scroll-snap-align: center;
   scroll-snap-stop: always;
 }
@@ -1806,6 +1806,18 @@ html[data-overlay] .toasts {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.copy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.copy-done {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 800;
 }
 
 .reason {

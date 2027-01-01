@@ -2,6 +2,8 @@ import type {
   Answer,
   AuthOptions,
   BookResponse,
+  CopiesResponse,
+  CopyResponse,
   FriendLink,
   FriendsResponse,
   ListsResponse,
@@ -88,12 +90,20 @@ export const authApi = {
   logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST" }),
 };
 
+/** 一覧やタイルには small を頼む（小さな版が無い写真は、元の写真が返る） */
+export type PhotoSize = "small";
+/** 写真の URL を作る関数。画面の部品はこの形で受け取る */
+export type PhotoUrl = (id: string, size?: PhotoSize) => string;
+const sizeQuery = (size?: PhotoSize) => (size ? `?size=${size}` : "");
+
 export const ownerApi = {
   me: () => request<Me>(`${O}/me`),
   rename: (name: string) => request<Me>(`${O}/me`, json("PATCH", { name })),
   deleteMe: () => request<{ ok: true }>(`${O}/me`, { method: "DELETE" }),
   places: (signal?: AbortSignal) => request<OwnerPlacesResponse>(`${O}/places`, { signal }).then((r) => r.places),
   createPlace: (input: NewPlace) => request<OwnerPlace>(`${O}/places`, json("POST", input)),
+  /** 友達リンクの先の場所を「行きたい」に足す。中身はサーバーが写す */
+  copyPlace: (token: string, placeId: string) => request<CopyResponse>(`${O}/places/copies`, json("POST", { token, placeId })),
   patchPlace: (id: string, patch: PlacePatch) => request<OwnerPlace>(`${O}/places/${id}`, json("PATCH", patch)),
   deletePlace: (id: string) => request<{ ok: true }>(`${O}/places/${id}`, { method: "DELETE" }),
   deletePhoto: (id: string) => request<{ ok: true }>(`${O}/photos/${id}`, { method: "DELETE" }),
@@ -110,17 +120,19 @@ export const ownerApi = {
   questions: () => request<QuestionsResponse>(`${O}/questions`).then((r) => r.questions),
   createQuestion: (body: string) => request<Question>(`${O}/questions`, json("POST", { body })),
   closeQuestion: (id: string) => request<Question>(`${O}/questions/${id}`, json("PATCH", { action: "close" })),
-  photoUrl: (id: string) => `${O}/photos/${id}`,
+  photoUrl: (id: string, size?: PhotoSize) => `${O}/photos/${id}${sizeQuery(size)}`,
+  uploadSmallPhoto: (id: string, blob: Blob) => request<{ ok: true }>(`${O}/photos/${id}/small`, { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: blob }),
 };
 
 export const previewApi = {
   book: (signal?: AbortSignal) => request<BookResponse>("/api/book", { signal }),
-  photoUrl: (id: string) => `/api/photos/${id}`,
+  photoUrl: (id: string, size?: PhotoSize) => `/api/photos/${id}${sizeQuery(size)}`,
 };
 
 export const friendApi = (token: string) => ({
   book: (signal?: AbortSignal) => request<BookResponse>(`/api/b/${encodeURIComponent(token)}/book`, { signal }),
-  photoUrl: (id: string) => `/api/b/${encodeURIComponent(token)}/photos/${id}`,
+  copies: (signal?: AbortSignal) => request<CopiesResponse>(`/api/b/${encodeURIComponent(token)}/copies`, { signal }),
+  photoUrl: (id: string, size?: PhotoSize) => `/api/b/${encodeURIComponent(token)}/photos/${id}${sizeQuery(size)}`,
 });
 
 export const questionApi = (token: string) => {

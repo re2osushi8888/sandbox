@@ -1,3 +1,4 @@
+import type { PhotoUrl } from "../lib/api";
 import { useCallback, useState } from "react";
 import type { PlaceList } from "../../shared/types";
 import { type AnyPlace, isOwnerPlace } from "../lib/filter";
@@ -15,7 +16,7 @@ interface Props {
   list: PlaceList;
   /** リストの並び順 */
   places: AnyPlace[];
-  photoUrl: (id: string) => string;
+  photoUrl: PhotoUrl;
   owner?: OwnerActions;
   active: boolean;
   onBack: () => void;
@@ -87,7 +88,7 @@ export function ListPage({ list, places, photoUrl, owner, active, onBack }: Prop
               <li key={p.id}>
                 <button type="button" className="prow" onClick={() => open(p.id)}>
                   <span className="prow-num">{i + 1}</span>
-                  <PlaceThumb place={p} photoUrl={photoUrl} className="prow-thumb" />
+                  <PlaceThumb place={p} photoUrl={photoUrl} className="prow-thumb" load={i === 0 ? "high" : i < 4 ? "eager" : "lazy"} />
                   <span className="prow-text">
                     <span className="prow-name">{p.name}</span>
                     <span className="prow-area">

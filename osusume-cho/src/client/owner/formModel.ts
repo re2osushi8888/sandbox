@@ -83,6 +83,17 @@ export function buildPatch(loaded: FormState, form: FormState): PlacePatch {
   return patch;
 }
 
+/**
+ * 作れたかどうか分からなかった場所が、できていたときに送る差分。押し直すまでに直した内容を落とさない。
+ * 公開範囲は、写真がすべて送れてから切り替えるので入れない
+ */
+export function adoptedPatch(saved: OwnerPlace, form: FormState, spot: { lat: number | null; lon: number | null; address: string | null; googleUrl: string | null }): PlacePatch {
+  const patch = buildPatch(loadedForm(saved), { ...form, visibility: saved.visibility });
+  if (spot.lat !== saved.lat || spot.lon !== saved.lon) Object.assign(patch, { lat: spot.lat, lon: spot.lon, ...(spot.googleUrl ? { googleUrl: spot.googleUrl } : {}) });
+  if (spot.address !== saved.address) patch.address = spot.address;
+  return patch;
+}
+
 const LABEL: Record<keyof FormState, string> = {
   status: "状態",
   name: "店名",

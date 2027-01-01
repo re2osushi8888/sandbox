@@ -1,8 +1,9 @@
 import { type ReactNode, useCallback, useEffect, useMemo } from "react";
-import type { OwnerPlace } from "../../shared/types";
+import type { FriendLink, OwnerPlace } from "../../shared/types";
 import { BookSkeleton } from "../book/Book";
 import { Home } from "../book/Home";
 import { ownerApi } from "../lib/api";
+import { selectWant, selectWent } from "../lib/queries";
 import { closeParams, openParams, setParams, useParams } from "../lib/nav";
 import { IconHeart, IconGear, IconHome, IconPlus, IconUsers } from "../ui/icons";
 import { ErrorState } from "../ui/parts";
@@ -11,9 +12,11 @@ import { ListEditor } from "./ListEditor";
 import { type FlowMode, PlaceFlow } from "./PlaceFlow";
 import { SessionGate } from "./session";
 import { Settings } from "./Settings";
-import { OwnerProvider, useOwner } from "./store";
+import { OwnerProvider, useFriends, useLists, usePlaces } from "./store";
 import { Want } from "./Want";
 
+const NONE: never[] = [];
+const NO_FRIENDS: FriendLink[] = [];
 const TABS = ["home", "want", "friends", "settings"] as const;
 type Tab = (typeof TABS)[number];
 
@@ -29,16 +32,19 @@ export function OwnerApp() {
 
 function Shell() {
   const params = useParams();
-  const owner = useOwner();
   const tab: Tab = TABS.find((t) => t === params.get("tab")) ?? "home";
   const flowParam = params.get("f");
   const listParam = params.get("l");
   const editorParam = params.get("le");
 
-  const places = owner.places.data;
-  const lists = owner.lists.data;
-  const went = useMemo(() => places?.filter((p) => p.status === "went") ?? [], [places]);
-  const want = useMemo(() => places?.filter((p) => p.status === "want") ?? [], [places]);
+  const placesQuery = usePlaces();
+  const listsQuery = useLists();
+  const places = placesQuery.data;
+  const lists = listsQuery.data;
+  // 中身が変わらなければ同じ配列のまま（行きたいの編集で、ホームを描き直さない）
+  const went = usePlaces(selectWent).data ?? NONE;
+  const want = usePlaces(selectWant).data ?? NONE;
+  const friends = useFriends().data ?? NO_FRIENDS;
 
   const goTab = useCallback((t: Tab) => setParams({ tab: t === "home" ? null : t, p: null }), []);
   // ホームに居るときにもう一度押すと、開いているリストを閉じて最初の画面にもどる
@@ -48,6 +54,9 @@ function Shell() {
   const went_ = useCallback((p: OwnerPlace) => openParams({ f: `w:${p.id}` }), []);
   const add = useCallback(() => openParams({ f: "new" }), []);
 
+  const goFriends = useCallback(() => goTab("friends"), [goTab]);
+  const ownerProps = useMemo(() => ({ friends, onEdit: edit, onWent: went_, onAdd: add, onEditList: editList, onGoFriends: goFriends }), [friends, edit, went_, add, editList, goFriends]);
+
   const mode: FlowMode | null = useMemo(() => {
     if (flowParam === "new") return { kind: "new", listId: tab === "home" && lists?.some((l) => l.id === listParam) ? listParam : null };
     const m = /^([ew]):(.+)$/.exec(flowParam ?? "");
@@ -56,7 +65,7 @@ function Shell() {
   }, [flowParam, places, lists, listParam, tab]);
   const editing = lists?.find((l) => l.id === editorParam);
 
-  const loadError = (places === undefined && owner.places.error) || (lists === undefined && owner.lists.error);
+  const loadError = (places === undefined && placesQuery.error) || (lists === undefined && listsQuery.error);
 
   let content: ReactNode;
   if (places === undefined || lists === undefined) {
@@ -65,8 +74,8 @@ function Shell() {
         <ErrorState
           error={loadError}
           onRetry={() => {
-            owner.places.reload();
-            owner.lists.reload();
+            void placesQuery.refetch();
+            void listsQuery.refetch();
           }}
         />
       </div>
@@ -82,11 +91,11 @@ function Shell() {
             lists={lists}
             photoUrl={ownerApi.photoUrl}
             active={tab === "home"}
-            owner={{ friends: owner.friends.data ?? [], onEdit: edit, onWent: went_, onAdd: add, onEditList: editList, onGoFriends: () => goTab("friends") }}
+            owner={ownerProps}
           />
         </Panel>
         <Panel active={tab === "want"}>
-          <Want places={want} active={tab === "want"} onEdit={edit} onWent={went_} onGoFriends={() => goTab("friends")} />
+          <Want places={want} active={tab === "want"} onEdit={edit} onWent={went_} onGoFriends={goFriends} />
         </Panel>
         <Panel active={tab === "friends"}>
           <Friends onGoWant={() => goTab("want")} />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { messageOf, uploadPhoto } from "../lib/api";
+import { messageOf, ownerApi, uploadPhoto } from "../lib/api";
 import { uid } from "../lib/device";
 import { processPhoto } from "../lib/photo";
 
@@ -16,6 +16,7 @@ export interface PhotoItem {
 interface Internal extends PhotoItem {
   file?: File;
   blob?: Blob;
+  small?: Blob;
 }
 
 /**
@@ -43,10 +44,10 @@ export function usePhotoQueue() {
       if (!item?.file) return;
       patch(key, { status: "processing", stage: undefined, message: undefined });
       const job = processPhoto(item.file).then(
-        ({ blob, thumb }) => {
+        ({ blob, small, thumb }) => {
           // 取り消されていたら、作った分は捨てる
           if (!store.current.some((p) => p.key === key)) return;
-          patch(key, { status: "ready", blob, file: undefined, thumbUrl: URL.createObjectURL(thumb), progress: 0 });
+          patch(key, { status: "ready", blob, small, file: undefined, thumbUrl: URL.createObjectURL(thumb), progress: 0 });
         },
         (error: unknown) => patch(key, { status: "error", stage: "process", message: error instanceof Error ? error.message : "写真を処理できませんでした" }),
       );
@@ -90,8 +91,10 @@ export function usePhotoQueue() {
       if (!ready?.blob) return false;
       patch(key, { status: "uploading", progress: 0, message: undefined });
       try {
-        await uploadPhoto(placeId, ready.blob, (r) => patch(key, { progress: r }));
-        patch(key, { status: "done", progress: 1, blob: undefined });
+        const { id } = await uploadPhoto(placeId, ready.blob, (r) => patch(key, { progress: r }));
+        // 小さな版の失敗は写真の保存を妨げない（なければ元の写真が使われる）
+        if (ready.small) await ownerApi.uploadSmallPhoto(id, ready.small).catch(() => undefined);
+        patch(key, { status: "done", progress: 1, blob: undefined, small: undefined });
         return true;
       } catch (error) {
         patch(key, { status: "error", stage: "upload", message: messageOf(error) });

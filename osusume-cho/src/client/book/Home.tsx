@@ -1,3 +1,4 @@
+import type { PhotoUrl } from "../lib/api";
 import type { FriendLink, OwnerPlace, PlaceList } from "../../shared/types";
 import { type AnyPlace, prefCounts, prefLabel } from "../lib/filter";
 import { placesIn } from "../lib/lists";
@@ -21,7 +22,7 @@ export interface OwnerActions {
 interface Props {
   places: AnyPlace[];
   lists: PlaceList[];
-  photoUrl: (id: string) => string;
+  photoUrl: PhotoUrl;
   /** 友達の画面の見出しに出す、帳面の持ち主の名前 */
   ownerName?: string;
   owner?: OwnerActions;
@@ -74,13 +75,13 @@ export function Home({ places, lists, photoUrl, ownerName, owner, active = true 
         ) : (
           <>
             <ul className="tiles">
-              {lists.map((l) => {
+              {lists.map((l, i) => {
                 const inList = placesIn(l, places);
                 const cover = inList.find((p) => p.photoIds.length > 0) ?? inList[0];
                 return (
                   <li key={l.id}>
                     <button type="button" className="tile" onClick={() => open(l.id)}>
-                      {cover ? <PlaceThumb place={cover} photoUrl={photoUrl} className="tile-cover" /> : <span className="tile-cover" />}
+                      {cover ? <PlaceThumb place={cover} photoUrl={photoUrl} className="tile-cover" load={i === 0 ? "high" : i < 2 ? "eager" : "lazy"} /> : <span className="tile-cover" />}
                       <span className="tile-name">{l.name}</span>
                       <span className="tile-count">{inList.length}か所</span>
                     </button>

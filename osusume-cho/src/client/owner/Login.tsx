@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import type { AuthOptions } from "../../shared/types";
 import { authApi, messageOf } from "../lib/api";
 import { setParams, useParams } from "../lib/nav";
+import { authOptions } from "../lib/queries";
 import { IconGoogle } from "../ui/icons";
 import { ErrorState, Spinner } from "../ui/parts";
 import { IdField, PasswordField } from "./LoginFields";
@@ -13,18 +15,12 @@ const MESSAGES: Record<string, string> = {
   unavailable: "このアドレスでは Google ログインを使えません。",
 };
 
-/** /?login=… は、Google からもどったときの結果（auth-google.ts） */
+/** /?login=… は、Google からもどったときの結果（src/worker/http/google.ts） */
 export function Login({ onLogin }: { onLogin: () => void }) {
   const result = useParams().get("login");
-  const [options, setOptions] = useState<AuthOptions | null>(null);
-  const [loadError, setLoadError] = useState<unknown>(null);
+  const { data: options, error: loadError, refetch } = useQuery(authOptions);
   const [message] = useState((result && MESSAGES[result]) ?? "");
 
-  const load = () => {
-    setLoadError(null);
-    authApi.options().then(setOptions, setLoadError);
-  };
-  useEffect(load, []);
   // 結果は1回だけ見せる。読み込み直しても出続けないよう、URL からは外す
   useEffect(() => {
     if (result) setParams({ login: null });
@@ -40,7 +36,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
             {message}
           </p>
         )}
-        {loadError ? <ErrorState error={loadError} onRetry={load} /> : options ? <PasswordLogin options={options} onLogin={onLogin} /> : <Spinner label="読み込み中" />}
+        {loadError ? <ErrorState error={loadError} onRetry={() => void refetch()} /> : options ? <PasswordLogin options={options} onLogin={onLogin} /> : <Spinner label="読み込み中" />}
       </div>
     </main>
   );

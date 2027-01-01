@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OwnerPlace } from "../../shared/types";
-import { blankForm, buildPatch, loadedForm, mergeForm, startForm } from "./formModel";
+import { adoptedPatch, blankForm, buildPatch, loadedForm, mergeForm, startForm } from "./formModel";
 
 const place = (over: Partial<OwnerPlace> = {}): OwnerPlace =>
   ({
@@ -106,5 +106,20 @@ describe("mergeForm", () => {
     const { form, conflicts } = mergeForm(savedLoaded, saved, savedLoaded);
     expect(form).toEqual(saved);
     expect(conflicts).toEqual([]);
+  });
+});
+
+describe("adoptedPatch（作れたか分からなかった場所を使う）", () => {
+  const spot = { lat: 35.1, lon: 139.1, address: null, googleUrl: null };
+
+  it("同じ内容なら何も送らない", () => {
+    const saved = place({ visibility: "private" });
+    expect(adoptedPatch(saved, { ...loadedForm(saved), visibility: "friends" }, spot)).toEqual({});
+  });
+
+  it("押し直すまでに直した文章と位置は送る。公開範囲は、写真のあとで切り替えるので送らない", () => {
+    const saved = place({ visibility: "private" });
+    const form = { ...loadedForm(saved), name: "直した名前", note: "直した一言", visibility: "friends" as const };
+    expect(adoptedPatch(saved, form, { ...spot, lat: 36, address: "東京都" })).toEqual({ name: "直した名前", note: "直した一言", lat: 36, lon: 139.1, address: "東京都" });
   });
 });
