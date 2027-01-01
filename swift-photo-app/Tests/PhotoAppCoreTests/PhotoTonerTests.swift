@@ -11,16 +11,16 @@ struct PhotoTonerTests {
   private let tungsten = ToneStats(median: 0.3, highlight: 0.65, red: 1.3, blue: 0.45)
 
   @Test("もともと自然な写真は、ほとんど変えない")
-  func keepsNatural() throws {
+  func keepsNatural() {
     for mode in [ShootingMode.food, .person] {
-      #expect(try #require(ToneRecipe(natural, mode: mode)).isSubtle)
+      #expect(ToneRecipe(natural, mode: mode).isSubtle)
     }
   }
 
   @Test("暗くて黄色い写真は、明るくして黄色を減らす。人物は弱めにする")
-  func fixesTungsten() throws {
-    let food = try #require(ToneRecipe(tungsten, mode: .food))
-    let person = try #require(ToneRecipe(tungsten, mode: .person))
+  func fixesTungsten() {
+    let food = ToneRecipe(tungsten, mode: .food)
+    let person = ToneRecipe(tungsten, mode: .person)
     #expect(!food.isSubtle)
     #expect(food.green > 1 && food.lift > 0)
     #expect(food.blue / food.red > person.blue / person.red)
@@ -29,9 +29,13 @@ struct PhotoTonerTests {
     #expect(food.blue / food.red < tungsten.red / tungsten.blue)
   }
 
-  @Test("風景は整えない")
-  func skipsLandscape() {
-    #expect(ToneRecipe(tungsten, mode: .landscape) == nil)
+  @Test("風景は色をはっきりさせ、夕焼けの色は直さない")
+  func landscape() {
+    let recipe = ToneRecipe(tungsten, mode: .landscape)
+    #expect(recipe.red == recipe.green && recipe.green == recipe.blue)
+    #expect(recipe.saturation > 1 && recipe.contrast > 0)
+    #expect(recipe.green < ToneRecipe(tungsten, mode: .food).green)
+    #expect(!ToneRecipe(natural, mode: .landscape).isSubtle)
   }
 
   @Test("白いものがない写真では、料理の色を照明の色と取り違えない")

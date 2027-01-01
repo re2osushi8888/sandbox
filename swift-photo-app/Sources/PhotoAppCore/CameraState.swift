@@ -284,9 +284,7 @@ public func reduce(
     if !state.shots.isEmpty { next.phase = .viewing }
 
   case (.viewing, .toneToggled(let id)):
-    guard let index = state.shots.firstIndex(where: { $0.id == id }),
-      state.shots[index].preset.mode.canTone
-    else { break }
+    guard let index = state.shots.firstIndex(where: { $0.id == id }) else { break }
     next.shots[index].isToned.toggle()
 
   // 整え方は写真ごとに決まっているので、同じ写真を2枚保存させない。

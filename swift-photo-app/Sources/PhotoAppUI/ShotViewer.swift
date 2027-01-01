@@ -95,7 +95,7 @@ struct ShotViewer: View {
         .lineLimit(1)
         .minimumScaleFactor(0.75)
       Spacer(minLength: 8)
-      if let current, current.preset.mode.canTone {
+      if let current {
         ToneToggleButton(isOn: current.isToned) { send(.toneToggled(current.id)) }
       }
       OutlineToggleButton(isOn: showsLines, label: showsLines ? "線を隠す" : "線を重ねる") {

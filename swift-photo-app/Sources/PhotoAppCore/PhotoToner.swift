@@ -22,57 +22,62 @@ struct ToneRecipe: Equatable {
   var blue: Double
   /// 中間の明るさを持ち上げる量。
   var lift: Double
+  /// 暗い所と明るい所の差を広げる量。
+  var contrast = 0.0
+  /// 色の濃さ。1 で元のまま。
+  var saturation = 1.0
 
-  /// 風景には効果がなく、空が不自然な色になるので、整えない。
-  init?(_ stats: ToneStats, mode: ShootingMode) {
-    guard let strength = Self.warmthStrength(mode) else { return nil }
+  init(_ stats: ToneStats, mode: ShootingMode) {
     // もともと自然な色の写真には効かせない。電球色が強いほど効かせ、温かみは少し残す。
     let cast = log(stats.red / stats.blue)
-    let amount = strength * min(max((cast - 0.45) / 0.4, 0), 1)
+    let amount = Self.warmthStrength(mode) * min(max((cast - 0.45) / 0.4, 0), 1)
     let (r, b) = (
       min(max(pow(stats.red, -amount), 0.6), 1), min(max(pow(stats.blue, -amount), 1), 2.2)
     )
     // いちばん明るい所が灰色に沈んでいたら、白へ近づける。
-    let gain = min(max(pow(0.93 / max(stats.highlight, 0.1), 2.2 * 0.8), 1), 2)
+    // 風景は、夕暮れや曇りの雰囲気が消えないように控えめにする。
+    let gain = min(
+      max(pow(0.93 / max(stats.highlight, 0.1), 2.2 * 0.8), 1), mode == .landscape ? 1.18 : 2)
     let scale = gain / (0.2126 * r + 0.7152 + 0.0722 * b)
     (red, green, blue) = (r * scale, scale, b * scale)
     let middle = stats.median * pow(gain, 1 / 2.2)
-    lift = min(max((0.5 - middle) * 0.5, 0), 0.13)
+    if mode == .landscape {
+      lift = min(max((0.42 - middle) * 0.4, 0), 0.07)
+      contrast = 0.03
+      saturation = 1.14
+    } else {
+      lift = min(max((0.5 - middle) * 0.5, 0), 0.13)
+    }
   }
 
-  /// 肌の色が変わりすぎないように、人物は弱めにする。
-  private static func warmthStrength(_ mode: ShootingMode) -> Double? {
+  /// 人物は、肌の色が変わりすぎないように弱めにする。風景は、夕焼けの色を消さないように直さない。
+  private static func warmthStrength(_ mode: ShootingMode) -> Double {
     switch mode {
     case .food: 0.65
     case .person: 0.45
-    case .landscape: nil
+    case .landscape: 0
     }
   }
 
   /// かけても見た目がほとんど変わらない。
   var isSubtle: Bool {
-    lift < 0.03 && [red, green, blue].allSatisfy { abs($0 - 1) < 0.1 }
+    lift < 0.03 && saturation == 1 && [red, green, blue].allSatisfy { abs($0 - 1) < 0.1 }
   }
 }
 
-extension ShootingMode {
-  /// 「整える」を使えるか。
-  public var canTone: Bool { self != .landscape }
-}
-
-/// 暗い店や電球色で撮った写真を、明るく自然な色に整える。元の写真は変えない。
+/// 料理と人物は明るく自然な色に、風景は空や緑をはっきりさせて整える。元の写真は変えない。
 public enum PhotoToner {
   private static let context = CIContext(options: [.cacheIntermediates: false])
 
   /// 整えても見た目がほとんど変わらないか。
   public static func isSubtle(_ image: CGImage, mode: ShootingMode) -> Bool {
-    recipe(for: CIImage(cgImage: image), mode: mode)?.isSubtle ?? true
+    recipe(for: CIImage(cgImage: image), mode: mode).isSubtle
   }
 
   /// 画面に出す写真を整える。
   public static func tone(_ image: CGImage, mode: ShootingMode) -> CGImage? {
     let input = CIImage(cgImage: image)
-    guard let recipe = recipe(for: input, mode: mode) else { return image }
+    let recipe = recipe(for: input, mode: mode)
     // P3 で撮った写真の鮮やかさを落とさないように、元の色空間で書き出す。
     let space =
       image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
@@ -97,16 +102,19 @@ public enum PhotoToner {
     let curve = CIFilter.toneCurve()
     curve.inputImage = balance.outputImage
     curve.point0 = CGPoint(x: 0, y: 0)
-    curve.point1 = CGPoint(x: 0.25, y: 0.25 + recipe.lift * 0.8)
+    curve.point1 = CGPoint(x: 0.25, y: 0.25 + recipe.lift * 0.8 - recipe.contrast)
     curve.point2 = CGPoint(x: 0.5, y: 0.5 + recipe.lift)
-    curve.point3 = CGPoint(x: 0.75, y: 0.75 + recipe.lift * 0.6)
+    curve.point3 = CGPoint(x: 0.75, y: 0.75 + recipe.lift * 0.6 + recipe.contrast)
     curve.point4 = CGPoint(x: 1, y: 1)
-    return curve.outputImage?.cropped(to: input.extent) ?? input
+    // 色の濃さは全体に同じだけ変える。薄い色だけを濃くすると、曇り空が青緑に寄る。
+    let color = CIFilter.colorControls()
+    color.inputImage = curve.outputImage
+    color.saturation = Float(recipe.saturation)
+    return color.outputImage?.cropped(to: input.extent) ?? input
   }
 
-  private static func recipe(for image: CIImage, mode: ShootingMode) -> ToneRecipe? {
-    guard mode.canTone else { return nil }
-    return ToneRecipe(stats(image), mode: mode)
+  private static func recipe(for image: CIImage, mode: ShootingMode) -> ToneRecipe {
+    ToneRecipe(stats(image), mode: mode)
   }
 
   /// 小さく縮めてから測る。表示用と送る用で大きさが違っても、ほぼ同じ結果になる。

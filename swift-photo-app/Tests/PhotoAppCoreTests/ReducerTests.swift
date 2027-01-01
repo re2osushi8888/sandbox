@@ -34,14 +34,15 @@ struct ReducerTests {
     }
   }
 
-  @Test("料理と人物の写真だけ、見ているあいだに整えられる。保存はし直さない")
+  @Test("どのモードの写真も、見ているあいだに整えられる。保存はし直さない")
   func tone() {
     let landscape = Shot(id: 1, photo: photo, preset: .preset(.horizon), zoom: 1)
     let viewing = CameraState(phase: .viewing, shots: [landscape, shot])
     let toned = run([.toneToggled(0), .toneToggled(1)], from: viewing)
-    #expect(toned.state.shots.map(\.tone) == [nil, .food])
+    #expect(toned.state.shots.map(\.tone) == [.landscape, .food])
     #expect(toned.effects.isEmpty)
-    #expect(run([.toneToggled(0)], from: toned.state).state.shots == viewing.shots)
+    #expect(
+      run([.toneToggled(0), .toneToggled(1)], from: toned.state).state.shots == viewing.shots)
     let ready = CameraState(phase: .ready, shots: [shot])
     #expect(run([.toneToggled(0)], from: ready).state == ready)
   }
