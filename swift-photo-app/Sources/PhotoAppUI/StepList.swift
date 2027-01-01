@@ -3,19 +3,20 @@ import SwiftUI
 /// 番号をつけた手順の一覧。コツと、撮り方の説明で使う。
 struct StepList: View {
   let steps: [String]
+  @ScaledMetric(relativeTo: .body) private var badge: CGFloat = 30
 
   var body: some View {
     VStack(spacing: 0) {
       ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-        if index > 0 { Divider().padding(.leading, 62) }
+        if index > 0 { Divider().padding(.leading, badge + 32) }
         HStack(spacing: 15) {
           Text("\(index + 1)")
-            .font(.system(size: 16, weight: .bold))
+            .scaledFont(16, .bold)
             .foregroundStyle(Theme.accentText)
-            .frame(width: 30, height: 30)
+            .frame(width: badge, height: badge)
             .background(Theme.accent.opacity(0.3), in: Circle())
           Text(step)
-            .font(.system(size: 16, weight: .medium))
+            .scaledFont(16, .medium)
             .fixedSize(horizontal: false, vertical: true)
           Spacer(minLength: 0)
         }

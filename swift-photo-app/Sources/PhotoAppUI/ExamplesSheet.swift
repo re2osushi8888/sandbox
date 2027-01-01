@@ -8,10 +8,18 @@ struct ExamplesSheet: View {
   @State private var showsExplanation = false
 
   var body: some View {
+    // 文字を大きくしても、下のボタンまで届くようにする。
+    ScrollView { content }
+      .scrollBounceBehavior(.basedOnSize)
+      .creamSheet()
+      .sheet(isPresented: $showsExplanation) { ExplanationSheet(preset: preset) }
+  }
+
+  private var content: some View {
     VStack(alignment: .leading, spacing: 18) {
       HStack {
         Text("\(preset.name)の作例")
-          .font(.system(size: 24, weight: .bold))
+          .scaledFont(24, .bold)
         Spacer()
         if !preset.examples.isEmpty { guideToggle }
       }
@@ -20,7 +28,7 @@ struct ExamplesSheet: View {
 
       if preset.examples.isEmpty {
         Text("作例は準備中です")
-          .font(.system(size: 15))
+          .scaledFont(15)
           .padding(.horizontal, 21)
       }
 
@@ -40,11 +48,8 @@ struct ExamplesSheet: View {
       Button("この撮り方の説明") { showsExplanation = true }
         .buttonStyle(PrimaryButtonStyle())
         .padding(.horizontal, 21)
-
-      Spacer(minLength: 0)
     }
-    .creamSheet()
-    .sheet(isPresented: $showsExplanation) { ExplanationSheet(preset: preset) }
+    .padding(.bottom, 24)
   }
 
   private var guideToggle: some View {
@@ -52,11 +57,13 @@ struct ExamplesSheet: View {
       showsGuide.toggle()
     } label: {
       Text(showsGuide ? "線を隠す" : "線を表示")
-        .font(.system(size: 14, weight: .semibold))
+        .scaledFont(14, .semibold)
         .foregroundStyle(Theme.accentText)
         .padding(.horizontal, 14)
-        .frame(height: 36)
+        .frame(minHeight: 36)
         .background(Theme.accent.opacity(0.3), in: Capsule())
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
   }
@@ -75,7 +82,7 @@ struct ExamplesSheet: View {
         }
         .clipShape(.rect(cornerRadius: 18))
       Text(example.caption)
-        .font(.system(size: 15, weight: .medium))
+        .scaledFont(15, .medium)
         .fixedSize(horizontal: false, vertical: true)
     }
     .accessibilityElement(children: .combine)
@@ -91,9 +98,9 @@ private struct ExplanationSheet: View {
       VStack(alignment: .leading, spacing: 18) {
         VStack(alignment: .leading, spacing: 4) {
           Text(preset.name)
-            .font(.system(size: 24, weight: .bold))
+            .scaledFont(24, .bold)
           Text("この撮り方は「\(preset.technique)」といいます")
-            .font(.system(size: 13))
+            .scaledFont(13)
             .opacity(0.7)
         }
         section("向いている主役", preset.subjects)
@@ -110,10 +117,10 @@ private struct ExplanationSheet: View {
   private func section(_ title: String, _ text: String) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       Text(title)
-        .font(.system(size: 14, weight: .bold))
+        .scaledFont(14, .bold)
         .foregroundStyle(Theme.accentText)
       Text(text)
-        .font(.system(size: 16))
+        .scaledFont(16)
         .lineSpacing(5)
         .fixedSize(horizontal: false, vertical: true)
     }

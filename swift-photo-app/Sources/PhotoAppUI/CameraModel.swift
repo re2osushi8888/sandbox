@@ -10,20 +10,25 @@ public final class CameraModel {
   private(set) var backdrop: Backdrop?
 
   @ObservationIgnored let camera: any CameraClient
+  @ObservationIgnored private var isObserving = false
   @ObservationIgnored private var countdown: Task<Void, Never>?
   @ObservationIgnored private let savePhoto: @Sendable (Data) async throws -> Void
   @ObservationIgnored private let savePreferences: @Sendable (Preferences) -> Void
+  /// セルフタイマーの1秒。テストでは短くする。
+  @ObservationIgnored private let second: Duration
 
   public init(
     state: CameraState = CameraState(),
     camera: any CameraClient,
     savePhoto: @escaping @Sendable (Data) async throws -> Void,
-    savePreferences: @escaping @Sendable (Preferences) -> Void = { _ in }
+    savePreferences: @escaping @Sendable (Preferences) -> Void = { _ in },
+    second: Duration = .seconds(1)
   ) {
     self.state = state
     self.camera = camera
     self.savePhoto = savePhoto
     self.savePreferences = savePreferences
+    self.second = second
   }
 
   /// カメラを起こす。画面が出るのを待たずに呼べる。始まったあとに呼んでも何も起きない。
@@ -50,18 +55,13 @@ public final class CameraModel {
     case .setFocus(let focus):
       camera.setFocus(focus)
     case .startCamera:
-      Task {
-        send(await startCamera())
-        for await _ in camera.sceneChanges { send(.sceneChanged) }
-      }
-      Task {
-        for await backdrop in camera.backdrops { self.backdrop = backdrop }
-      }
+      observeCamera()
+      Task { send(await startCamera()) }
     case .startCountdown:
       countdown?.cancel()
       countdown = Task {
         while !Task.isCancelled {
-          try? await Task.sleep(for: .seconds(1))
+          try? await Task.sleep(for: second)
           // 止めたあとに残った1回が、別の状態に紛れ込まないようにする。
           guard !Task.isCancelled else { return }
           send(.countdownTicked)
@@ -88,6 +88,18 @@ public final class CameraModel {
       }
     case .savePreferences(let preferences):
       savePreferences(preferences)
+    }
+  }
+
+  /// カメラを起こし直しても、受け取りは1度しか始めない。
+  private func observeCamera() {
+    guard !isObserving else { return }
+    isObserving = true
+    Task {
+      for await _ in camera.sceneChanges { send(.sceneChanged) }
+    }
+    Task {
+      for await backdrop in camera.backdrops { self.backdrop = backdrop }
     }
   }
 

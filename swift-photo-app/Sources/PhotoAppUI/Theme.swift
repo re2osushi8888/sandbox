@@ -31,10 +31,10 @@ extension View {
 struct PrimaryButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .font(.system(size: 18, weight: .semibold))
+      .scaledFont(18, .semibold)
       .foregroundStyle(Theme.ink)
       .frame(maxWidth: .infinity)
-      .frame(height: 54)
+      .frame(minHeight: 54)
       .background(Theme.accent, in: Capsule())
       .opacity(configuration.isPressed ? 0.8 : 1)
   }

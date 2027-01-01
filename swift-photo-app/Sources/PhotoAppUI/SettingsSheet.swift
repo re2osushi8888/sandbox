@@ -10,20 +10,20 @@ struct SettingsSheet: View {
     List {
       Group {
         Text("設定")
-          .font(.system(size: 24, weight: .bold))
+          .scaledFont(24, .bold)
           .padding(.top, 16)
         Text("起動したときのモード")
-          .font(.system(size: 16, weight: .semibold))
+          .scaledFont(16, .semibold)
         Picker("起動したときのモード", selection: startMode) {
           ForEach(ShootingMode.allCases, id: \.self) { Text($0.name).tag($0) }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
         Text("撮り方の並び順")
-          .font(.system(size: 16, weight: .semibold))
+          .scaledFont(16, .semibold)
           .padding(.top, 14)
         Text("右のつまみで動かせます。いちばん上が、モードを選んだときに最初に出ます。")
-          .font(.system(size: 13))
+          .scaledFont(13)
           .foregroundStyle(Theme.ink.opacity(0.7))
       }
       .listRowBackground(Color.clear)
@@ -36,7 +36,7 @@ struct SettingsSheet: View {
             HStack(spacing: 10) {
               PresetCover(preset: preset, fallback: Theme.sketch.opacity(0.4))
               Text(preset.name)
-                .font(.system(size: 16))
+                .scaledFont(16)
             }
           }
           .onMove { from, to in
@@ -49,7 +49,7 @@ struct SettingsSheet: View {
           .listRowBackground(Theme.card)
         } header: {
           Text(mode.name)
-            .font(.system(size: 14, weight: .semibold))
+            .scaledFont(14, .semibold)
             .foregroundStyle(Theme.ink.opacity(0.7))
             .textCase(nil)
         }
@@ -60,7 +60,7 @@ struct SettingsSheet: View {
         next.resetOrder()
         change(next)
       }
-      .font(.system(size: 14))
+      .scaledFont(14)
       .foregroundStyle(Theme.ink.opacity(preferences.hasDefaultOrder ? 0.3 : 0.7))
       .disabled(preferences.hasDefaultOrder)
       .frame(maxWidth: .infinity)

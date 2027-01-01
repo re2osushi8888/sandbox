@@ -228,6 +228,21 @@ struct ReducerTests {
     #expect(result.effects == [.startCamera])
   }
 
+  @Test("カメラを始められなかったら、アプリに戻ったときにやり直す")
+  func restartsWhenActive() {
+    let failed = run([.appeared, .cameraUnavailable("失敗")])
+    #expect(failed.state.phase == .unavailable("失敗"))
+    let retried = run([.becameActive, .becameActive, .cameraStarted], from: failed.state)
+    #expect(retried.state.phase == .ready)
+    #expect(retried.effects == [.startCamera] + launchAim(.cCurve))
+    // 動いているときや、許可がないときは何もしない。
+    for phase in [CameraState.Phase.ready, .starting, .capturing, .viewing, .denied] {
+      let state = CameraState(phase: phase)
+      #expect(run([.becameActive], from: state).state == state)
+      #expect(run([.becameActive], from: state).effects.isEmpty)
+    }
+  }
+
   @Test("構図を切り替えると倍率も変わる")
   func presetChangesZoom() {
     let result = run([.presetSelected(.thirds)], from: CameraState(phase: .ready))

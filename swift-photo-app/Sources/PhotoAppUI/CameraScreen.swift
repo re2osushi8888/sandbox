@@ -26,7 +26,7 @@ struct CameraScreen: View {
       viewfinder
       cameraProblem
     } bottom: {
-      VStack(spacing: 8) {
+      VStack(spacing: 5) {
         controlRow.padding(.horizontal, 14)
           .locked(isCounting)
         PresetDial(presets: presets, selected: state.preset) {
@@ -34,6 +34,7 @@ struct CameraScreen: View {
           // 選んでいる撮り方をもう一度押したら、説明を出し直す。
           if $0 == model.state.preset.id { hintRequests += 1 }
           model.send(.presetSelected($0))
+          return model.state.preset.id
         }
         .equatable()
         .locked(isCounting)
@@ -74,7 +75,7 @@ struct CameraScreen: View {
       }
     }
     .onChange(of: scenePhase) { _, phase in
-      if phase != .active { model.send(.becameInactive) }
+      model.send(phase == .active ? .becameActive : .becameInactive)
     }
     .sheet(isPresented: $showsExamples) { ExamplesSheet(preset: state.preset) }
     .sheet(isPresented: $showsSettings) {
@@ -83,6 +84,8 @@ struct CameraScreen: View {
     .sheet(isPresented: $showsTips) {
       TipsSheet(mode: state.preset.mode) { article in
         showsTips = false
+        // 選んでいる撮り方と同じでも、説明を出し直す。
+        if article.presetID != nil { hintRequests += 1 }
         if let presetID = article.presetID { model.send(.presetSelected(presetID)) }
         if let zoom = article.zoom { model.send(.zoomSelected(zoom)) }
       }
@@ -382,7 +385,9 @@ struct CameraScreen: View {
         latestShotButton.locked(isCounting)
         Spacer()
         HStack(spacing: 0) {
-          SheetButton(title: "作例", systemImage: "photo.on.rectangle") { showsExamples = true }
+          SheetButton(title: "作例", systemImage: "rectangle.portrait.on.rectangle.portrait") {
+            showsExamples = true
+          }
           SheetButton(title: "コツ", systemImage: "book") { showsTips = true }
         }
         .padding(.horizontal, 6)

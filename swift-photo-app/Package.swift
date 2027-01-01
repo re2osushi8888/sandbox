@@ -20,6 +20,7 @@ let package = Package(
       resources: [.process("Resources")]
     ),
     .testTarget(name: "PhotoAppCoreTests", dependencies: ["PhotoAppCore"]),
+    .testTarget(name: "PhotoAppUITests", dependencies: ["PhotoAppUI"]),
   ],
   swiftLanguageModes: [.v6]
 )

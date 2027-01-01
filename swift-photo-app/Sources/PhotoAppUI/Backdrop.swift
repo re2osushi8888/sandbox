@@ -57,7 +57,8 @@ struct BackdropView: View {
             .scaledToFill()
         }
       }
-      .overlay(Theme.night.opacity(0.6))
+      // 真っ白な写真でも、上の文字とのコントラストが 4.5:1 を超える暗さ。
+      .overlay(Theme.night.opacity(0.7))
       .clipped()
       .ignoresSafeArea()
       .accessibilityHidden(true)
@@ -82,7 +83,9 @@ struct PhotoBackdrop: View {
     BackdropView(backdrop: backdrop)
       .task(id: photo) {
         let photo = photo
-        backdrop = await Task.detached { Backdrop(photo: photo) }.value
+        let image = await Task.detached { Backdrop(photo: photo) }.value
+        // 続けてめくったとき、前の写真の背景で上書きしない。
+        if !Task.isCancelled { backdrop = image }
       }
   }
 }

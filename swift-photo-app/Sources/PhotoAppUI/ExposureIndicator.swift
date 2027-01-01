@@ -26,6 +26,8 @@ struct ExposureIndicator: View {
               .fixedSize()
               .padding(.horizontal, 10)
               .frame(height: 28)
+              // 白いお皿の上でも数字が読めるように、下地を暗くする。
+              .background(Theme.night.opacity(0.5), in: Capsule())
               .glassCapsule()
               .padding(.trailing, 36)
           }

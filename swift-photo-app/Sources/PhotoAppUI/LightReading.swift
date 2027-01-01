@@ -9,10 +9,10 @@ struct LightReading: View {
     VStack(alignment: .leading, spacing: 12) {
       VStack(alignment: .leading, spacing: 6) {
         Text("影から光の向きを読む")
-          .font(.system(size: 14, weight: .bold))
+          .scaledFont(14, .bold)
           .foregroundStyle(Theme.accentText)
         Text("点線は影です。光は、影の反対側から来ます。")
-          .font(.system(size: 16))
+          .scaledFont(16)
       }
       .padding(.horizontal, 21)
 
@@ -51,11 +51,13 @@ private struct LightCard: View {
         showsAnswer.toggle()
       } label: {
         Text(showsAnswer ? "矢印を隠す" : "光の向きを見る")
-          .font(.system(size: 14, weight: .semibold))
+          .scaledFont(14, .semibold)
           .foregroundStyle(Theme.accentText)
           .padding(.horizontal, 14)
-          .frame(height: 36)
+          .frame(minHeight: 36)
           .background(Theme.accent.opacity(0.3), in: Capsule())
+          .frame(minHeight: 44)
+          .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
     }
@@ -63,7 +65,7 @@ private struct LightCard: View {
 
   private func caption(_ text: String) -> some View {
     Text(text)
-      .font(.system(size: 15, weight: .medium))
+      .scaledFont(15, .medium)
       .fixedSize(horizontal: false, vertical: true)
   }
 }

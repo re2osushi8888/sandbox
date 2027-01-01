@@ -108,6 +108,8 @@ public enum CameraEvent: Equatable, Sendable {
   case countdownTicked
   /// アプリが前面から離れた。
   case becameInactive
+  /// アプリが前面に戻った。
+  case becameActive
   case captured(Data)
   case captureFailed(String)
   case saved(Shot.ID)
@@ -236,6 +238,11 @@ public func reduce(
   case (.counting, .shutterTapped), (.counting, .becameInactive):
     next.phase = .ready
     return (next, [.stopCountdown])
+
+  // ほかのアプリがカメラを使っていて始められなかったときなどに、開き直さなくても直るようにする。
+  case (.unavailable, .becameActive):
+    next.phase = .starting
+    return (next, [.startCamera])
 
   case (.ready, .shutterTapped):
     next.phase = .capturing

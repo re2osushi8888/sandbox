@@ -91,10 +91,16 @@ struct ShotViewer: View {
 
   private var captionRow: some View {
     HStack(spacing: 8) {
+      // 明るい写真の上では黄色い文字が読みにくいので、失敗は印で見分ける。
+      if failure != nil {
+        Image(systemName: "exclamationmark.circle.fill")
+          .foregroundStyle(Theme.ink, Theme.accent)
+          .accessibilityHidden(true)
+      }
       Text(caption)
         .font(.system(size: 15, weight: .semibold))
-        .foregroundStyle(failure != nil ? Theme.accent : Theme.line)
-        .lineLimit(1)
+        // 保存できなかった理由は、直し方まで読めるように2行まで出す。
+        .lineLimit(failure != nil ? 2 : 1)
         .minimumScaleFactor(0.75)
       Spacer(minLength: 8)
       if let current {
@@ -176,7 +182,8 @@ struct ShotViewer: View {
           title: "アルバム", systemImage: "photo.on.rectangle", accessibilityLabel: "写真アプリ"
         ) { openURL(Self.photosURL) }
       }
-      mainAction
+      // 左右のボタンと重ならないように、文字の大きさは固定する。
+      mainAction.dynamicTypeSize(...DynamicTypeSize.large)
     }
   }
 
@@ -249,13 +256,15 @@ private struct ShotPage: View {
     .task(id: scale > 1) {
       if scale > 1 {
         let (photo, tone) = (shot.photo, shot.tone)
-        detail = await Task.detached {
+        let image = await Task.detached {
           BundledPhotos.rendered(photo, maxPixel: 4032, tone: tone)
         }.value
+        // 読み込む前に指を離していたら出さない。残ると、あとで整えても古い写真が上に重なったままになる。
+        if !Task.isCancelled { detail = image }
       } else {
         // 戻るアニメーションのあいだは、拡大した写真を残す。
         try? await Task.sleep(for: .milliseconds(500))
-        detail = nil
+        if !Task.isCancelled { detail = nil }
       }
     }
     .accessibilityElement(children: .ignore)

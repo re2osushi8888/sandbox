@@ -9,7 +9,8 @@ import SwiftUI
 struct PresetDial: View, Equatable {
   let presets: [CompositionPreset]
   let selected: CompositionPreset
-  let select: (CompositionPreset.ID) -> Void
+  /// 選んだあとの構図を返す。撮影中などで受け付けなかったときは、元の構図が返る。
+  let select: (CompositionPreset.ID) -> CompositionPreset.ID
 
   nonisolated static func == (lhs: PresetDial, rhs: PresetDial) -> Bool {
     lhs.selected == rhs.selected && lhs.presets == rhs.presets
@@ -24,9 +25,10 @@ struct PresetDial: View, Equatable {
         HStack(spacing: 6) {
           ForEach(presets) { preset in
             Button {
-              select(preset.id)
+              _ = select(preset.id)
             } label: {
-              chip(preset)
+              // 見た目は 38 のまま、押せる範囲を 44 にする。
+              chip(preset).frame(height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(preset == selected ? .isSelected : [])
@@ -40,10 +42,13 @@ struct PresetDial: View, Equatable {
       .contentMargins(.horizontal, max(0, (proxy.size.width - itemWidth) / 2), for: .scrollContent)
       .scrollPosition(id: $centered, anchor: .center)
     }
-    .frame(height: 38)
+    .frame(height: 44)
     .onAppear { centered = selected.id }
     .onChange(of: centered) { _, id in
-      if let id, id != selected.id { select(id) }
+      guard let id, id != selected.id else { return }
+      let accepted = select(id)
+      // 選べなかったら、選んでいる構図を中央に戻す。
+      if accepted != id { withAnimation(.snappy) { centered = accepted } }
     }
     .onChange(of: selected.id) { _, id in
       if id != centered { withAnimation(.snappy) { centered = id } }

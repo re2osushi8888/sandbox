@@ -10,7 +10,7 @@ struct ArticleSheet: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 18) {
         Text(article.title)
-          .font(.system(size: 24, weight: .bold))
+          .scaledFont(24, .bold)
           .padding(.horizontal, 21)
         // コラムがあるコツは、そちらの写真が見本を兼ねる。
         if article.lights.isEmpty {
@@ -20,7 +20,7 @@ struct ArticleSheet: View {
             .padding(.horizontal, 21)
         }
         Text(article.body)
-          .font(.system(size: 16))
+          .scaledFont(16)
           .lineSpacing(5)
           .fixedSize(horizontal: false, vertical: true)
           .padding(.horizontal, 21)

@@ -15,6 +15,7 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
   private var side = CameraSide.back
   private var receivers: [Int64: PhotoReceiver] = [:]
   private let requests = CameraRequests()
+  private var errorObserver: (any NSObjectProtocol)?
 
   public init() {
     // 描画が追いつかないときは古いコマを捨て、最新の1枚だけを残す。
@@ -256,6 +257,20 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
     device = camera
     self.side = side
     backdropMaker.setMirrored(side == .front, on: framesQueue)
+    restartAfterErrors()
+  }
+
+  /// 電話などの割り込みからは自動で戻るが、システムのカメラ機能が落ちたときは止まったままになるので、動かし直す。
+  private func restartAfterErrors() {
+    errorObserver = NotificationCenter.default.addObserver(
+      forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil
+    ) { [weak self] _ in
+      guard let self else { return }
+      // 壊れたままのときに、休みなく繰り返さないようにする。
+      queue.asyncAfter(deadline: .now() + 1) {
+        if !self.session.isRunning { self.session.startRunning() }
+      }
+    }
   }
 
   /// アプリは縦向き固定なので、写真も常に縦向きで記録する。カメラをつなぎ直すたびに設定が要る。

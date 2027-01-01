@@ -53,7 +53,9 @@ struct ToneToggleButton: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 5) {
-        Image(systemName: "wand.and.sparkles")
+        // 色だけでなく形でも、整えているかが分かるようにする。
+        Image(systemName: isOn ? "checkmark" : "wand.and.sparkles")
+          .frame(width: 18)
         Text("整える")
       }
       .font(.system(size: 14, weight: .semibold))
