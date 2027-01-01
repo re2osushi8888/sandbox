@@ -75,7 +75,17 @@ public final class CameraModel {
     case .capture:
       Task { send(await capture()) }
     case .save(let id, let photo):
-      Task { send(await save(id, photo)) }
+      Task {
+        let failure = await save { photo }
+        send(failure.map { .saveFailed(id, $0) } ?? .saved(id))
+      }
+    case .saveToned(let id, let photo, let tone):
+      Task {
+        let failure = await save {
+          try await Task.detached { try PhotoToner.tone(photo, mode: tone) }.value
+        }
+        send(failure.map { .tonedSaveFailed(id, $0) } ?? .tonedSaved(id))
+      }
     case .savePreferences(let preferences):
       savePreferences(preferences)
     }
@@ -103,14 +113,15 @@ public final class CameraModel {
     }
   }
 
-  private func save(_ id: Shot.ID, _ photo: Data) async -> CameraEvent {
+  /// 写真を保存する。失敗したら、画面に出す理由を返す。
+  private func save(_ photo: () async throws -> Data) async -> String? {
     do {
-      try await savePhoto(photo)
-      return .saved(id)
+      try await savePhoto(try await photo())
+      return nil
     } catch let error as PhotoLibraryError {
-      return .saveFailed(id, error.localizedDescription)
+      return error.localizedDescription
     } catch {
-      return .saveFailed(id, "保存できませんでした")
+      return "保存できませんでした"
     }
   }
 }

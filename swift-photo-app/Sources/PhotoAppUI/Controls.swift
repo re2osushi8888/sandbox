@@ -66,7 +66,7 @@ struct ToneToggleButton: View {
     }
     .buttonStyle(.plain)
     .fixedSize()
-    .accessibilityHint("明るさと色を直します。保存した写真は変わりません")
+    .accessibilityHint("明るさと色を直します。元の写真は変わりません")
     .accessibilityAddTraits(isOn ? .isSelected : [])
   }
 }

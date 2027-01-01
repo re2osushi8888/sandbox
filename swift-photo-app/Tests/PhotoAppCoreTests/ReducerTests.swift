@@ -46,6 +46,27 @@ struct ReducerTests {
     #expect(run([.toneToggled(0)], from: ready).state == ready)
   }
 
+  @Test("整えた写真は、別の1枚として1回だけ保存する。失敗したらやり直せる")
+  func saveToned() {
+    let viewing = CameraState(phase: .viewing, shots: [saved(shot)])
+    #expect(run([.tonedSaveTapped(0)], from: viewing).effects.isEmpty)
+
+    let tapped = run([.toneToggled(0), .tonedSaveTapped(0), .tonedSaveTapped(0)], from: viewing)
+    #expect(tapped.effects == [.saveToned(0, photo, .food)])
+
+    let failed = run([.tonedSaveFailed(0, "失敗")], from: tapped.state)
+    #expect(failed.state.shots[0].tonedStatus == .failed("失敗"))
+    #expect(failed.state.shots[0].status == .saved)
+    #expect(failed.state.notice == "失敗")
+
+    // 見る画面を閉じたあとに終わっても、結果を残す。
+    let done = run([.tonedSaveTapped(0), .viewerClosed, .tonedSaved(0)], from: failed.state)
+    #expect(done.effects == [.saveToned(0, photo, .food)])
+    #expect(done.state.shots[0].tonedStatus == .saved)
+    #expect(done.state.notice == nil)
+    #expect(run([.lastShotTapped, .tonedSaveTapped(0)], from: done.state).effects.isEmpty)
+  }
+
   @Test("起動から撮影・保存までの一連の流れ")
   func happyPath() {
     let result = run([

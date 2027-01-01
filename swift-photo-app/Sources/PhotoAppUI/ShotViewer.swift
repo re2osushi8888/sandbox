@@ -47,6 +47,10 @@ struct ShotViewer: View {
     }
     .sensoryFeedback(.selection, trigger: currentID)
     .sensoryFeedback(.selection, trigger: current?.isToned)
+    .sensoryFeedback(trigger: current) { old, new in
+      old?.id == new?.id && old?.tonedStatus == .saving && new?.tonedStatus == .saved
+        ? .success : nil
+    }
     .task(id: toneKey) { await checkTone() }
   }
 
@@ -87,7 +91,7 @@ struct ShotViewer: View {
     HStack(spacing: 8) {
       Text(caption)
         .font(.system(size: 15, weight: .semibold))
-        .foregroundStyle(isFailed ? Theme.accent : Theme.line)
+        .foregroundStyle(failure != nil ? Theme.accent : Theme.line)
         .lineLimit(1)
         .minimumScaleFactor(0.75)
       Spacer(minLength: 8)
@@ -105,13 +109,17 @@ struct ShotViewer: View {
 
   private var caption: String {
     guard let current else { return "" }
-    if case .failed(let message) = current.status { return message }
+    if let failure { return failure }
     if subtleID == current.id { return "ほとんど変わりません" }
     return "\(current.preset.name)・\(Zoom.label(current.zoom))"
   }
 
-  private var isFailed: Bool {
-    if case .failed = current?.status { true } else { false }
+  /// 保存できなかった理由。整えた写真の失敗は、整えているあいだだけ出す。
+  private var failure: String? {
+    guard let current else { return nil }
+    if case .failed(let message) = current.status { return message }
+    if current.isToned, case .failed(let message) = current.tonedStatus { return message }
+    return nil
   }
 
   /// 1枚のときは、ほかの部分が動かないように場所だけ空ける。
@@ -159,11 +167,32 @@ struct ShotViewer: View {
           send(.viewerClosed)
         }
         Spacer()
-        SheetButton(
-          title: "アルバム", systemImage: "photo.on.rectangle", accessibilityLabel: "写真アプリ"
-        ) { openURL(Self.photosURL) }
+        if let current, current.isToned {
+          tonedSaveButton(current)
+        } else {
+          SheetButton(
+            title: "アルバム", systemImage: "photo.on.rectangle", accessibilityLabel: "写真アプリ"
+          ) { openURL(Self.photosURL) }
+        }
       }
       mainAction
+    }
+  }
+
+  /// 整えた写真を、別の1枚として保存する。整えているあいだだけ「アルバム」の場所に出す。
+  @ViewBuilder private func tonedSaveButton(_ shot: Shot) -> some View {
+    switch shot.tonedStatus {
+    case .saved:
+      SheetButton(title: "保存済み", systemImage: "checkmark") {}
+        .disabled(true)
+    case .saving:
+      SheetButton(title: "保存中", systemImage: "square.and.arrow.down") {}
+        .disabled(true)
+        .opacity(0.5)
+    case .failed, nil:
+      SheetButton(
+        title: "保存", systemImage: "square.and.arrow.down", accessibilityLabel: "整えた写真を保存"
+      ) { send(.tonedSaveTapped(shot.id)) }
     }
   }
 

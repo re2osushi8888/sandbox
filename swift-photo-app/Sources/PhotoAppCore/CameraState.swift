@@ -8,8 +8,10 @@ public struct Shot: Equatable, Sendable, Identifiable {
   public let preset: CompositionPreset
   public let zoom: Double
   public var status: SaveStatus
-  /// 「整える」を選んでいるか。見るときと送るときだけに効き、保存した写真は変えない。
+  /// 「整える」を選んでいるか。撮ってすぐ保存した元の写真は変えない。
   public var isToned = false
+  /// 整えた写真を、元の写真とは別に保存した結果。まだ保存していなければ nil。
+  public var tonedStatus: SaveStatus?
 
   /// 整えるときのかけ方。整えないなら nil。
   public var tone: ShootingMode? { isToned ? preset.mode : nil }
@@ -112,6 +114,9 @@ public enum CameraEvent: Equatable, Sendable {
   case saveFailed(Shot.ID, String)
   case saveRetried(Shot.ID)
   case toneToggled(Shot.ID)
+  case tonedSaveTapped(Shot.ID)
+  case tonedSaved(Shot.ID)
+  case tonedSaveFailed(Shot.ID, String)
   case viewerClosed
   case lastShotTapped
 }
@@ -130,6 +135,8 @@ public enum CameraEffect: Equatable, Sendable {
   case blink
   case capture
   case save(Shot.ID, Data)
+  /// 整えた写真を、別の1枚として保存する。
+  case saveToned(Shot.ID, Data, ShootingMode)
   case savePreferences(Preferences)
 }
 
@@ -281,6 +288,30 @@ public func reduce(
       state.shots[index].preset.mode.canTone
     else { break }
     next.shots[index].isToned.toggle()
+
+  // 整え方は写真ごとに決まっているので、同じ写真を2枚保存させない。
+  case (.viewing, .tonedSaveTapped(let id)):
+    guard let index = state.shots.firstIndex(where: { $0.id == id }),
+      let tone = state.shots[index].tone
+    else { break }
+    switch state.shots[index].tonedStatus {
+    case .saving, .saved: return (state, [])
+    case .failed(let message): if state.notice == message { next.notice = nil }
+    case nil: break
+    }
+    next.shots[index].tonedStatus = .saving
+    return (next, [.saveToned(id, state.shots[index].photo, tone)])
+
+  case (_, .tonedSaved(let id)):
+    guard let index = state.shots.firstIndex(where: { $0.id == id && $0.tonedStatus == .saving })
+    else { break }
+    next.shots[index].tonedStatus = .saved
+
+  case (_, .tonedSaveFailed(let id, let message)):
+    guard let index = state.shots.firstIndex(where: { $0.id == id && $0.tonedStatus == .saving })
+    else { break }
+    next.shots[index].tonedStatus = .failed(message)
+    next.notice = message
 
   case (.viewing, .viewerClosed):
     next.phase = .ready
