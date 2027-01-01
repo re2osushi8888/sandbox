@@ -9,8 +9,9 @@ public enum CameraError: Error, Equatable {
 
 /// カメラに対してアプリが必要とする操作だけをまとめたもの。
 public protocol CameraClient: Sendable {
+  /// `side` のカメラで始める。最初の映像から、背面を経由せずにそのカメラが映る。
   /// `zoom` は最初の映像から効く、標準カメラアプリの表記での倍率。
-  func start(zoom: Double) async throws(CameraError)
+  func start(side: CameraSide, zoom: Double) async throws(CameraError)
   /// 背面と前面を切り替える。続けて呼ばれた倍率などの設定は、切り替えたあとのカメラに効く。
   func use(_ side: CameraSide)
   /// `display` は標準カメラアプリの表記での倍率。
@@ -35,7 +36,7 @@ public protocol CameraClient: Sendable {
 public struct DemoCamera: CameraClient {
   public init() {}
 
-  public func start(zoom: Double) async throws(CameraError) {}
+  public func start(side: CameraSide, zoom: Double) async throws(CameraError) {}
   public func use(_ side: CameraSide) {}
   public func setZoom(display: Double, smoothly: Bool) {}
   public func setExposure(_ value: Double) {}

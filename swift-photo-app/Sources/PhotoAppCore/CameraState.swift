@@ -53,17 +53,22 @@ public struct CameraState: Equatable, Sendable {
   fileprivate var nextShotID: Int
   /// 撮影に失敗したときなど、ヒントの代わりに出す一言。
   public var notice: String?
-  /// 点線を出すか。グリッドは常に出す。構図・モード・写真が変わっても引き継ぐ。
+  /// 点線を出すか。グリッドは常に出す。構図が変わるか、選んでいる構図をもう一度選ぶと出し直す。
   public var showsOutline = true
   /// セルフタイマーを使うか。人物モードだけで使い、モードを出たら切る。構図や写真が変わっても引き継ぐ。
   public var usesTimer = false
 
+  public var preferences: Preferences
+
+  /// `preset` を渡さなければ、設定の起動モードの先頭の構図で始める。
   public init(
-    phase: Phase = .idle, preset: CompositionPreset = .cCurve, shots: [Shot] = [],
-    notice: String? = nil
+    phase: Phase = .idle, preset: CompositionPreset? = nil, shots: [Shot] = [],
+    notice: String? = nil, preferences: Preferences = Preferences()
   ) {
+    let preset = preset ?? preferences.presets(for: preferences.startMode)[0]
     self.phase = phase
     self.preset = preset
+    self.preferences = preferences
     self.zoom = preset.zoom
     self.shots = shots
     self.nextShotID = (shots.map(\.id).max() ?? -1) + 1
@@ -81,6 +86,8 @@ public enum CameraEvent: Equatable, Sendable {
   /// そのモードの最初の構図を選ぶ。
   case modeSelected(ShootingMode)
   case outlineToggled
+  /// 設定シートで変えた。今の構図は変えない。
+  case preferencesChanged(Preferences)
   case timerToggled
   case slid(SlideDirection)
   case zoomChanged(Double)
@@ -117,6 +124,7 @@ public enum CameraEffect: Equatable, Sendable {
   case blink
   case capture
   case save(Shot.ID, Data)
+  case savePreferences(Preferences)
 }
 
 /// 状態遷移の本体。副作用は実行せず、値として返すだけの純粋関数。
@@ -132,8 +140,7 @@ public func reduce(
 
   case (.starting, .cameraStarted):
     next.phase = .ready
-    // 起動の直後に、ゆっくり寄っていく動きを見せない。
-    return (next, aim(for: state, from: .back, smoothly: false))
+    return (next, launchAim(for: state))
 
   case (.starting, .cameraDenied):
     next.phase = .denied
@@ -153,19 +160,26 @@ public func reduce(
   case (_, .outlineToggled):
     next.showsOutline.toggle()
 
+  case (_, .preferencesChanged(let preferences)):
+    guard preferences != state.preferences else { break }
+    next.preferences = preferences
+    return (next, [.savePreferences(preferences)])
+
   case (_, .modeSelected(let mode)):
-    guard mode != state.preset.mode, let first = mode.presets.first else { break }
+    guard mode != state.preset.mode, let first = state.preferences.presets(for: mode).first
+    else { break }
     return select(first, in: state)
 
-  // 選択中の構図をもう一度選んだら、推奨の倍率に戻す。
+  // 選択中の構図をもう一度選んだら、推奨の倍率に戻し、点線も出し直す。
   case (.ready, .presetSelected(state.preset.id)):
-    return zoom(to: state.preset.zoom, in: state)
+    next.showsOutline = true
+    return zoom(to: state.preset.zoom, in: next)
 
   case (_, .presetSelected(let id)):
     return select(.preset(id), in: state)
 
   case (_, .slid(let direction)):
-    return select(state.preset.neighbor(direction), in: state)
+    return select(neighbor(direction, in: state), in: state)
 
   case (.ready, .zoomChanged(let value)):
     return zoom(
@@ -274,9 +288,18 @@ private func select(
   next.zoom = preset.zoom
   next.notice = nil
   next.chosenFocus = nil
+  next.showsOutline = true
   // 料理の写真がタイマーで遅れないように、人物モードを出たら切る。
   if preset.mode != .person { next.usesTimer = false }
   return (next, state.phase == .ready ? aim(for: next, from: state.preset.side) : [])
+}
+
+/// 横スライドで移動する先。同じモードの中だけを動き、端ではそれ以上動かない。
+private func neighbor(_ direction: SlideDirection, in state: CameraState) -> CompositionPreset {
+  let presets = state.preferences.presets(for: state.preset.mode)
+  guard let index = presets.firstIndex(of: state.preset) else { return state.preset }
+  let target = index + (direction == .next ? 1 : -1)
+  return presets.indices.contains(target) ? presets[target] : state.preset
 }
 
 /// 残り3秒以上のあいだだけ光らせる。最後の2秒は光らせず、露出が落ち着くのを待ち、光が止まったら撮る合図にする。
@@ -294,14 +317,20 @@ private func zoom(
 }
 
 /// 構図に合わせたカメラの設定。`from` は今つながっているカメラ。
-private func aim(
-  for state: CameraState, from side: CameraSide, smoothly: Bool = true
-) -> [CameraEffect] {
+private func aim(for state: CameraState, from side: CameraSide) -> [CameraEffect] {
   let focus = CameraEffect.setFocus(Focus(point: state.preset.guide.subject, isChosen: false))
-  guard state.preset.side != side else { return [.setZoom(state.zoom, smoothly: smoothly), focus] }
+  guard state.preset.side != side else { return [.setZoom(state.zoom), focus] }
   // 明るさはカメラごとの設定なので、切り替えたら渡し直す。
   return [
     .useCamera(state.preset.side), .setZoom(state.zoom, smoothly: false),
     .setExposure(state.exposure), focus,
   ]
+}
+
+/// 起動の直後の設定。起動中に構図が変わっていることがあるので、カメラは必ず合わせ直す
+/// （すでに合っていれば何も起きない）。ゆっくり寄っていく動きは見せない。
+private func launchAim(for state: CameraState) -> [CameraEffect] {
+  let focus = CameraEffect.setFocus(Focus(point: state.preset.guide.subject, isChosen: false))
+  return [.useCamera(state.preset.side), .setZoom(state.zoom, smoothly: false)]
+    + (state.exposure == 0 ? [] : [.setExposure(state.exposure)]) + [focus]
 }

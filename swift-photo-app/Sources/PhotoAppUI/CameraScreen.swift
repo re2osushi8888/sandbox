@@ -5,6 +5,7 @@ struct CameraScreen: View {
   let model: CameraModel
   @State private var showsTips = false
   @State private var showsExamples = false
+  @State private var showsSettings = false
   @State private var drag: ViewfinderDrag?
   @State private var pinch: ViewfinderPinch?
   @GestureState private var isDragging = false
@@ -16,9 +17,9 @@ struct CameraScreen: View {
   /// 写真の上に、いま出している文。
   @State private var message: String?
   @State private var hintRequests = 0
-  @State private var shownRequests = 0
 
   private var state: CameraState { model.state }
+  private var presets: [CompositionPreset] { state.preferences.presets(for: state.preset.mode) }
 
   var body: some View {
     PhotoFrameLayout {
@@ -28,7 +29,7 @@ struct CameraScreen: View {
       VStack(spacing: 8) {
         controlRow.padding(.horizontal, 14)
           .locked(isCounting)
-        PresetDial(presets: state.preset.mode.presets, selected: state.preset) {
+        PresetDial(presets: presets, selected: state.preset) {
           // 描き直されない部品から呼ばれるので、今の状態は呼ばれた時点で読む。
           // 選んでいる撮り方をもう一度押したら、説明を出し直す。
           if $0 == model.state.preset.id { hintRequests += 1 }
@@ -36,8 +37,8 @@ struct CameraScreen: View {
         }
         .equatable()
         .locked(isCounting)
-        // モードが変わったら作り直して、最初の構図を中央に置く。
-        .id(state.preset.mode)
+        // モードや並びが変わったら作り直して、選んでいる構図を中央に置く。
+        .id(presets.map(\.id))
         // 余った高さはシャッターの上下に分け、一か所だけが広く空かないようにする。
         shutterRow.padding(.horizontal, 20)
           .frame(maxHeight: .infinity)
@@ -58,12 +59,11 @@ struct CameraScreen: View {
       }
     }
     .task(id: hintTrigger) {
-      // 説明は点線のことなので、線を隠しているときは、押して頼まれたときだけ出す。
-      guard hintTrigger.isCameraOn, state.showsOutline || hintRequests != shownRequests else {
+      // 説明は点線のことなので、線を隠しているときは出さない。
+      guard hintTrigger.isCameraOn, state.showsOutline else {
         message = nil
         return
       }
-      shownRequests = hintRequests
       await show(state.preset.hint, for: 3)
     }
     .task(id: state.notice) {
@@ -77,6 +77,9 @@ struct CameraScreen: View {
       if phase != .active { model.send(.becameInactive) }
     }
     .sheet(isPresented: $showsExamples) { ExamplesSheet(preset: state.preset) }
+    .sheet(isPresented: $showsSettings) {
+      SettingsSheet(preferences: state.preferences) { model.send(.preferencesChanged($0)) }
+    }
     .sheet(isPresented: $showsTips) {
       TipsSheet(mode: state.preset.mode) { presetID in
         showsTips = false
@@ -289,6 +292,12 @@ struct CameraScreen: View {
             Text(mode.name)
           }
         }
+      }
+      Divider()
+      Button {
+        showsSettings = true
+      } label: {
+        Label("設定", systemImage: "gearshape")
       }
     } label: {
       HStack(spacing: 4) {

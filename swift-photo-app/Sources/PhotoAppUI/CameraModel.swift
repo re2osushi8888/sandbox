@@ -12,15 +12,18 @@ public final class CameraModel {
   @ObservationIgnored let camera: any CameraClient
   @ObservationIgnored private var countdown: Task<Void, Never>?
   @ObservationIgnored private let savePhoto: @Sendable (Data) async throws -> Void
+  @ObservationIgnored private let savePreferences: @Sendable (Preferences) -> Void
 
   public init(
     state: CameraState = CameraState(),
     camera: any CameraClient,
-    savePhoto: @escaping @Sendable (Data) async throws -> Void
+    savePhoto: @escaping @Sendable (Data) async throws -> Void,
+    savePreferences: @escaping @Sendable (Preferences) -> Void = { _ in }
   ) {
     self.state = state
     self.camera = camera
     self.savePhoto = savePhoto
+    self.savePreferences = savePreferences
   }
 
   /// カメラを起こす。画面が出るのを待たずに呼べる。始まったあとに呼んでも何も起きない。
@@ -73,12 +76,14 @@ public final class CameraModel {
       Task { send(await capture()) }
     case .save(let id, let photo):
       Task { send(await save(id, photo)) }
+    case .savePreferences(let preferences):
+      savePreferences(preferences)
     }
   }
 
   private func startCamera() async -> CameraEvent {
     do throws(CameraError) {
-      try await camera.start(zoom: state.zoom)
+      try await camera.start(side: state.preset.side, zoom: state.zoom)
       return .cameraStarted
     } catch {
       switch error {

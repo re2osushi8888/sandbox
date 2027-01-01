@@ -15,9 +15,10 @@ struct ReducerTests {
     [.setZoom(preset.zoom), .setFocus(Focus(point: preset.guide.subject, isChosen: false))]
   }
 
-  /// 起動直後の設定。ゆっくり寄らずに、すぐ倍率に合わせる。
+  /// 起動直後の設定。カメラを合わせ直し、ゆっくり寄らずに、すぐ倍率に合わせる。
   private func launchAim(_ preset: CompositionPreset) -> [CameraEffect] {
     [
+      .useCamera(preset.side),
       .setZoom(preset.zoom, smoothly: false),
       .setFocus(Focus(point: preset.guide.subject, isChosen: false)),
     ]
@@ -366,21 +367,39 @@ struct ReducerTests {
     #expect(CompositionPreset.all.count == CompositionPreset.ID.allCases.count)
   }
 
-  @Test("点線の表示は、構図・モード・写真が変わっても引き継ぐ")
-  func outlinePersists() {
+  @Test("点線を隠していても、構図が変わるか選び直すと出し直す")
+  func outlineReturns() {
+    var hidden = CameraState(phase: .ready)
+    hidden = run([.outlineToggled], from: hidden).state
+    #expect(!hidden.showsOutline)
+
+    #expect(run([.slid(.next)], from: hidden).state.showsOutline)
+    #expect(run([.modeSelected(.landscape)], from: hidden).state.showsOutline)
+    #expect(run([.presetSelected(.thirds)], from: hidden).state.showsOutline)
+    let again = run([.presetSelected(.cCurve)], from: hidden)
+    #expect(again.state.showsOutline)
+    #expect(again.state.preset == .cCurve)
+
+    let starting = CameraState(phase: .starting)
+    #expect(run([.outlineToggled, .slid(.next)], from: starting).state.showsOutline)
+  }
+
+  @Test("点線は、写真を撮っても倍率を変えても戻らない")
+  func outlineStaysHidden() {
     var state = CameraState(phase: .ready)
-    #expect(state.showsOutline)
     state = run([.outlineToggled], from: state).state
-    #expect(!state.showsOutline)
     state =
-      run(
-        [
-          .slid(.next), .modeSelected(.landscape), .presetSelected(.road), .shutterTapped,
-          .captured(photo),
-        ], from: state
-      ).state
+      run([.shutterTapped, .captured(photo), .zoomSelected(1), .zoomChanged(3)], from: state)
+      .state
     #expect(!state.showsOutline)
     #expect(run([.outlineToggled], from: state).state.showsOutline)
+  }
+
+  @Test("撮影中は、構図を選び直しても点線は戻らない")
+  func outlineLockedWhileCapturing() {
+    var capturing = CameraState(phase: .capturing)
+    capturing.showsOutline = false
+    #expect(run([.presetSelected(.cCurve), .slid(.next)], from: capturing).state == capturing)
   }
 
   @Test("撮影中は点線の切り替えを受け付けない")
@@ -525,5 +544,128 @@ struct ReducerTests {
       #expect(ShootingMode.person.presets.contains(preset))
     }
     #expect(Guide.viewSelfie.subject == CGPoint(x: 0.3, y: 0.42))
+  }
+
+  // MARK: 設定
+
+  private var reordered: Preferences {
+    var preferences = Preferences()
+    preferences.setOrder([.thirds, .cCurve, .triangle], for: .food)
+    return preferences
+  }
+
+  @Test("設定の並びは、足りない構図を標準の順で後ろに足し、知らない・重複・別モードの id は無視する")
+  func preferencesMerge() throws {
+    let json = """
+      {"startMode":"person","order":["selfie","bogus","thirds","thirds","cCurve","horizon"]}
+      """
+    let preferences = try JSONDecoder().decode(Preferences.self, from: Data(json.utf8))
+    #expect(preferences.startMode == .person)
+    #expect(
+      preferences.presets(for: .food).map(\.id) == [
+        .thirds, .cCurve, .triangle, .centered, .drink, .long, .closeup,
+      ])
+    #expect(preferences.presets(for: .person).first?.id == .selfie)
+    #expect(preferences.presets(for: .person).count == ShootingMode.person.presets.count)
+    #expect(preferences.presets(for: .landscape).map(\.id).first == .horizon)
+    #expect(Preferences().presets(for: .person) == ShootingMode.person.presets)
+    #expect(Preferences().hasDefaultOrder)
+    #expect(!preferences.hasDefaultOrder)
+  }
+
+  @Test("設定は保存して読み戻せ、壊れたデータや空のデータは標準になる")
+  func preferencesCodable() throws {
+    var preferences = reordered
+    preferences.startMode = .landscape
+    #expect(Preferences.decoded(from: preferences.encoded) == preferences)
+    #expect(Preferences.decoded(from: Data("garbage".utf8)) == Preferences())
+    #expect(Preferences.decoded(from: Data(#"{"startMode":"nothing"}"#.utf8)) == Preferences())
+    #expect(
+      Preferences.decoded(from: Data("{}".utf8)).presets(for: .food) == ShootingMode.food.presets)
+    #expect(Preferences.decoded(from: nil) == Preferences())
+
+    preferences.resetOrder()
+    #expect(preferences.hasDefaultOrder)
+    #expect(preferences.startMode == .landscape)
+  }
+
+  @Test("最初の構図は、設定の起動モードの先頭になる。構図を渡せばそちらを使う")
+  func startPresetFromPreferences() {
+    var preferences = reordered
+    #expect(CameraState(preferences: preferences).preset == .thirds)
+    preferences.startMode = .person
+    #expect(CameraState(preferences: preferences).preset == .cafe)
+    #expect(CameraState(preset: .road, preferences: preferences).preset == .road)
+  }
+
+  @Test("横スライドとモード選択は、並べ替えた順に従う")
+  func slideFollowsOrder() {
+    var preferences = reordered
+    preferences.setOrder([.selfie, .cafe], for: .person)
+    let ready = CameraState(phase: .ready, preferences: preferences)
+    #expect(ready.preset == .thirds)
+    #expect(run([.slid(.previous)], from: ready).state.preset == .thirds)
+    let slid = run([.slid(.next), .slid(.next), .slid(.next)], from: ready).state
+    #expect(slid.preset == .centered)
+
+    let person = run([.modeSelected(.person)], from: ready)
+    #expect(person.state.preset == .selfie)
+    #expect(person.effects.first == .useCamera(.front))
+    #expect(run([.slid(.next)], from: person.state).state.preset == .cafe)
+    #expect(run([.modeSelected(.food)], from: person.state).state.preset == .thirds)
+  }
+
+  @Test("前面カメラの構図が先頭なら、起動のときに最初からそのカメラにする")
+  func frontPresetAtLaunch() {
+    var preferences = Preferences()
+    preferences.startMode = .person
+    preferences.setOrder([.selfie, .cafe], for: .person)
+    let result = run([.appeared, .cameraStarted], from: CameraState(preferences: preferences))
+    #expect(result.state.preset == .selfie)
+    #expect(result.effects == [.startCamera] + launchAim(.selfie))
+  }
+
+  @Test("起動中に構図を変えても、準備ができたらそのカメラにそろえる")
+  func presetChangeWhileStarting() {
+    let back = run([.appeared, .slid(.next), .cameraStarted])
+    #expect(back.effects == [.startCamera] + launchAim(.triangle))
+
+    var preferences = Preferences()
+    preferences.startMode = .person
+    preferences.setOrder([.selfie, .cafe], for: .person)
+    let toBack = run(
+      [.appeared, .slid(.next), .cameraStarted], from: CameraState(preferences: preferences))
+    #expect(toBack.effects == [.startCamera] + launchAim(.cafe))
+    #expect(toBack.effects.contains(.useCamera(.back)))
+  }
+
+  @Test("起動のときの明るさは、0 でなければ渡す")
+  func launchExposure() {
+    var state = CameraState(phase: .starting)
+    state.exposure = 1
+    let effects = reduce(state, .cameraStarted).effects
+    #expect(effects.contains(.setExposure(1)))
+    #expect(!run([.appeared, .cameraStarted]).effects.contains(.setExposure(0)))
+  }
+
+  @Test("設定を変えたら、1度だけ保存する。今の構図は変えず、どの状態でも受け付ける")
+  func preferencesChanged() {
+    for phase in [CameraState.Phase.starting, .ready, .capturing, .counting(5), .viewing] {
+      let state = CameraState(phase: phase, preset: .triangle)
+      let result = run(
+        [.preferencesChanged(reordered), .preferencesChanged(reordered)], from: state)
+      #expect(result.state.preferences == reordered)
+      #expect(result.state.preset == .triangle)
+      #expect(result.state.zoom == state.zoom)
+      #expect(result.effects == [.savePreferences(reordered)])
+    }
+  }
+
+  @Test("設定が変わらなければ、保存しない")
+  func preferencesUnchanged() {
+    let state = CameraState(phase: .ready)
+    let result = run([.preferencesChanged(Preferences())], from: state)
+    #expect(result.state == state)
+    #expect(result.effects.isEmpty)
   }
 }

@@ -53,20 +53,7 @@ struct PresetDial: View, Equatable {
   private func chip(_ preset: CompositionPreset) -> some View {
     let isSelected = preset == selected
     return HStack(spacing: 7) {
-      Group {
-        if let name = preset.coverName {
-          BundledPhoto(name: name, maxPixel: 120)
-        } else {
-          Circle().fill(Theme.line.opacity(0.2))
-            .overlay {
-              if let symbol = preset.coverSymbol {
-                Image(systemName: symbol).font(.system(size: 12))
-              }
-            }
-        }
-      }
-      .frame(width: 28, height: 28)
-      .clipShape(Circle())
+      PresetCover(preset: preset, fallback: Theme.line.opacity(0.2))
       Text(preset.name)
         .font(.system(size: 13, weight: isSelected ? .bold : .medium))
         .lineLimit(1)
@@ -77,5 +64,28 @@ struct PresetDial: View, Equatable {
     .frame(width: itemWidth, height: 38)
     .background(isSelected ? Theme.accent : Theme.night.opacity(0.35), in: Capsule())
     .contentShape(Capsule())
+  }
+}
+
+/// 構図の見本の、小さな丸い写真。写真がないときは `fallback` の色に絵を重ねる。
+struct PresetCover: View {
+  let preset: CompositionPreset
+  let fallback: Color
+
+  var body: some View {
+    Group {
+      if let name = preset.coverName {
+        BundledPhoto(name: name, maxPixel: 120)
+      } else {
+        Circle().fill(fallback)
+          .overlay {
+            if let symbol = preset.coverSymbol {
+              Image(systemName: symbol).font(.system(size: 12))
+            }
+          }
+      }
+    }
+    .frame(width: 28, height: 28)
+    .clipShape(Circle())
   }
 }

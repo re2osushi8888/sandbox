@@ -24,12 +24,12 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
     backdropMaker = BackdropMaker { continuation.yield($0) }
   }
 
-  public func start(zoom: Double) async throws(CameraError) {
+  public func start(side: CameraSide, zoom: Double) async throws(CameraError) {
     guard await AVCaptureDevice.requestAccess(for: .video) else { throw .denied }
     let failure: CameraError? = await withCheckedContinuation { continuation in
       queue.async {
         do {
-          try self.configure()
+          try self.configure(side: side)
           // 仮想カメラは超広角で始まる。映像が出てから倍率を変えると、レンズの切り替えで一瞬途切れるため、先に決める。
           self.setInitialZoom(zoom)
           self.session.startRunning()
@@ -225,9 +225,9 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
     #endif
   }
 
-  private func configure() throws {
+  private func configure(side: CameraSide) throws {
     guard device == nil else { return }
-    guard let camera = Self.camera(.back) else {
+    guard let camera = Self.camera(side) else {
       throw CameraError.unavailable("カメラが見つかりません")
     }
     let input = try AVCaptureDeviceInput(device: camera)
@@ -254,6 +254,8 @@ public final class LiveCamera: CameraClient, @unchecked Sendable {
       session.addOutput(frames)
     }
     device = camera
+    self.side = side
+    backdropMaker.setMirrored(side == .front, on: framesQueue)
   }
 
   /// アプリは縦向き固定なので、写真も常に縦向きで記録する。カメラをつなぎ直すたびに設定が要る。

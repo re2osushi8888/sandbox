@@ -1,6 +1,6 @@
 /// 料理のタイプごとの「良い設定」とアシスト線のセット。増やすときはデータを足すだけでよい。
 public struct CompositionPreset: Identifiable, Equatable, Sendable {
-  public enum ID: String, CaseIterable, Sendable {
+  public enum ID: String, CaseIterable, Codable, Sendable {
     case cCurve, triangle, centered, drink, long, closeup, thirds
     case cafe, fullBody, withView, faceCloseup, profile, selfie, groupSelfie, viewSelfie
     case horizon, road, reflection, building, foreground
@@ -149,14 +149,6 @@ extension CompositionPreset {
     all.first { $0.id == id } ?? cCurve
   }
 
-  /// 横スライドで移動する先。同じモードの中だけを動き、端ではそれ以上動かない。
-  public func neighbor(_ direction: SlideDirection) -> CompositionPreset {
-    let presets = mode.presets
-    guard let index = presets.firstIndex(of: self) else { return self }
-    let target = index + (direction == .next ? 1 : -1)
-    return presets.indices.contains(target) ? presets[target] : self
-  }
-
   fileprivate init(
     id: ID, mode: ShootingMode, name: String, technique: String, guide: Guide, zoom: Double,
     hint: String, content: PresetContent, side: CameraSide = .back
@@ -168,7 +160,7 @@ extension CompositionPreset {
 }
 
 /// 撮るものの種類。モードを切り替えると、構図の選択肢が入れ替わる。
-public enum ShootingMode: CaseIterable, Sendable {
+public enum ShootingMode: String, CaseIterable, Codable, Sendable {
   case food, person, landscape
 
   public var name: String {
@@ -179,7 +171,7 @@ public enum ShootingMode: CaseIterable, Sendable {
     }
   }
 
-  /// このモードの選択肢。並び順がそのまま画面の並びと横スライドの順番になる。
+  /// このモードの標準の並び。使う人が並べ替えたあとの順番は `Preferences` が持つ。
   public var presets: [CompositionPreset] {
     switch self {
     case .food: CompositionPreset.food
