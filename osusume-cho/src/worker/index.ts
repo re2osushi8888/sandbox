@@ -1,47 +1,58 @@
 import { Hono } from "hono";
-import { auth } from "./auth";
-import { knownEnvOnly, localOnly } from "./guard";
-import { friends } from "./friends";
-import { type AppEnv, type Fetcher, HttpError, notFound, sameOriginOnly } from "./http";
-import { mcp } from "./mcp";
-import { owner } from "./owner";
-import { asking } from "./questions";
-import { requireUser } from "./session";
-import { spaced } from "./throttle";
-import { me } from "./users";
+import type { AppEnv } from "./http/env";
+import { failed } from "./http/failure";
+import { knownEnvOnly, localOnly, sameOriginOnly } from "./http/guard";
+import { spaced } from "./io/spaced";
+import type { Fetcher } from "./ports/system";
+import { wireBook } from "./wiring/book";
+import { wireLogin } from "./wiring/login";
+import type { Outside } from "./wiring/outside";
+import { wirePhotos } from "./wiring/photos";
+import { wirePlaces } from "./wiring/places";
+import { wireQuestions } from "./wiring/questions";
+import { wireSearch } from "./wiring/search";
 
-/** fetcher は外への通信（Nominatim、Google マップのリンク、Google ログイン）。テストでは偽物を渡す */
-export function createApp({ fetcher }: { fetcher: Fetcher }) {
+/** 入口の守りを付けて、全部をつなぐ。io を usecase に、usecase を http に渡すのは wiring/。export は、経路の一覧をテストから見るため */
+export function wire(outside: Outside) {
   const app = new Hono<AppEnv>();
+  const login = wireLogin(outside);
+  const search = wireSearch(outside);
 
-  app.use("*", async (c, next) => {
-    c.set("fetcher", fetcher);
-    await next();
-  });
   app.use("/api/*", knownEnvOnly);
   app.use("/mcp", localOnly);
   // 自分用の API と MCP は、ほかのサイトのページから叩かせない
   app.use("/api/auth/*", sameOriginOnly);
   app.use("/api/owner/*", sameOriginOnly);
   app.use("/mcp", sameOriginOnly);
+  // 自分用の API と「友達からの見え方」は、ログインしている人だけ
+  for (const path of ["/api/owner/*", "/api/book", "/api/photos/*"]) app.use(path, login.requireUser);
 
-  // 自分用の API は、ログインしている人だけ
-  app.use("/api/owner/*", requireUser);
+  app.route("/", wirePlaces(outside));
+  app.route("/", wireBook(outside));
+  app.route("/", wirePhotos(outside));
+  app.route("/", wireQuestions({ ...outside, searchPlaces: search.searchPlaces }));
+  app.route("/", login.routes);
+  app.route("/", search.routes);
 
-  app.route("/api/auth", auth);
-  app.route("/api", friends);
-  app.route("/api/owner/me", me);
-  app.route("/api/owner", owner);
-  app.route("/api/q", asking);
-  app.route("/mcp", mcp);
-
-  app.notFound(() => notFound());
+  // 無い URL も、使えないリンクと同じ答えにする
+  app.notFound((c) => failed(c, { kind: "dead_link" }));
   app.onError((error, c) => {
-    if (error instanceof HttpError) return c.json({ error: error.message }, error.status);
     console.error(error);
     return c.json({ error: "サーバーでエラーが起きました。もう一度試してください" }, 500);
   });
   return app;
+}
+
+/** fetcher は外への通信（Nominatim、Google マップのリンク、Google ログイン）。テストでは偽物を渡す */
+export function createApp({ fetcher }: { fetcher: Fetcher }) {
+  // 組み立てには env が要る。Workers は同じ env を渡し続けるので、組み立ては1回で済む
+  const wired = new WeakMap<Cloudflare.Env, ReturnType<typeof wire>>();
+  const entry = new Hono<{ Bindings: Cloudflare.Env }>();
+  return entry.all("*", ({ env, req }) => {
+    const app = wired.get(env) ?? wire({ env, fetcher });
+    wired.set(env, app);
+    return app.fetch(req.raw, env);
+  });
 }
 
 export default createApp({ fetcher: spaced(fetch) });

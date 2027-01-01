@@ -43,6 +43,19 @@ export interface BookResponse {
   lists: PlaceList[];
 }
 
+/** 友達の帳面を見ている人が、場所を自分の「行きたい」に足せるか。ログインしていない人と、自分のリンクを開いた人は足せない */
+export interface CopiesResponse {
+  canCopy: boolean;
+  /** もう足してある場所（FriendPlace の id）。ほかの友達の帳面のものも入る */
+  copiedIds: string[];
+}
+export interface CopyResponse {
+  /** 自分の帳面にできた「行きたい」 */
+  place: OwnerPlace;
+  /** 前に足してあれば false */
+  added: boolean;
+}
+
 /** 行きたい場所は公開できない、を型でも表す */
 export type Sharing =
   | { status: "want"; visibility: "private" }
@@ -161,8 +174,4 @@ export interface AuthOptions {
   signup: boolean;
   /** 登録すると、いま Mac にある帳面がその人のものになるか */
   claims: boolean;
-}
-
-export interface ApiError {
-  error: string;
 }
