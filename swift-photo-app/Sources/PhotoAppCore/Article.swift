@@ -39,7 +39,7 @@ public struct Article: Identifiable, Equatable, Sendable {
 }
 
 extension Article {
-  /// そのモードのコツ。並び順がそのまま一覧の順番になる。
+  /// そのモードのコツ。一覧での分け方と順番は `ArticleSection` で決める。
   public static func list(for mode: ShootingMode) -> [Article] {
     all.filter { $0.mode == mode }
   }

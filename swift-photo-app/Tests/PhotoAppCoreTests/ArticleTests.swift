@@ -19,6 +19,15 @@ struct ArticleTests {
     #expect(Set(ids) == Set(Article.ID.allCases))
   }
 
+  @Test("一覧の見出しには、そのモードのコツが1本ずつ漏れなく入る", arguments: ShootingMode.allCases)
+  func sectionsCoverEveryArticle(mode: ShootingMode) {
+    let sections = ArticleSection.list(for: mode)
+    let listed = sections.flatMap(\.articles).map(\.id.rawValue)
+    #expect(listed.sorted() == Article.list(for: mode).map(\.id.rawValue).sorted())
+    #expect(sections.allSatisfy { !$0.articles.isEmpty })
+    #expect(Set(sections.map(\.id)).count == sections.count)
+  }
+
   @Test("本文は2文まで、手順は3〜4つ")
   func shape() {
     for article in Article.all {
