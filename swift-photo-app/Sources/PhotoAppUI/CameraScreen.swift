@@ -231,29 +231,20 @@ struct CameraScreen: View {
   /// 撮り方の説明とお知らせ。写真に重なるので、読み終わるころに消す。
   @ViewBuilder private var messageCapsule: some View {
     if let message, !isCounting {
-      let isHint = message == state.preset.hint
-      VStack(spacing: 2) {
-        // 撮り方を選ぶたびに目に入るようにして、使ううちに構図の名前を覚えられるようにする。
-        if isHint {
-          Text(state.preset.technique)
-            .font(.system(size: 20, weight: .bold))
-        }
-        Text(message)
-          .font(.system(size: 15, weight: .semibold))
-      }
-      .lineLimit(1)
-      .minimumScaleFactor(0.8)
-      .padding(.horizontal, isHint ? 24 : 16)
-      .frame(height: isHint ? 62 : 36)
-      .accessibilityElement(children: .combine)
-      // 白いお皿の上でも文字が読めるように、下地を暗くする。
-      .background(Theme.night.opacity(0.5), in: Capsule())
-      .glassCapsule()
-      .padding(.horizontal, 14)
-      .padding(.bottom, 14)
-      .allowsHitTesting(false)
-      .id(message)
-      .transition(.opacity)
+      Text(message)
+        .font(.system(size: 15, weight: .semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.horizontal, 16)
+        .frame(height: 36)
+        // 白いお皿の上でも文字が読めるように、下地を暗くする。
+        .background(Theme.night.opacity(0.5), in: Capsule())
+        .glassCapsule()
+        .padding(.horizontal, 14)
+        .padding(.bottom, 14)
+        .allowsHitTesting(false)
+        .id(message)
+        .transition(.opacity)
     }
   }
 
@@ -326,6 +317,8 @@ struct CameraScreen: View {
       .frame(minWidth: 44, minHeight: 44)
       .contentShape(Rectangle())
     }
+    // 上に開くメニューは下から並ぶので、いつも上から料理・風景・人物の順になるように固定する。
+    .menuOrder(.fixed)
     .menuIndicator(.hidden)
     .buttonStyle(.plain)
     .accessibilityLabel("モード \(state.preset.mode.name)")

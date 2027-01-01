@@ -159,9 +159,9 @@ extension CompositionPreset {
   }
 }
 
-/// 撮るものの種類。モードを切り替えると、構図の選択肢が入れ替わる。
+/// 撮るものの種類。モードを切り替えると、構図の選択肢が入れ替わる。並び順がそのままメニューと設定の順番になる。
 public enum ShootingMode: String, CaseIterable, Codable, Sendable {
-  case food, person, landscape
+  case food, landscape, person
 
   public var name: String {
     switch self {
