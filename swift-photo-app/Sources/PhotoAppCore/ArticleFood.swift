@@ -36,8 +36,8 @@ extension Article {
       photo: .bundled("closeup-ramen"), photoFocus: 0.1, presetID: .cCurve),
     Article(
       id: .yellowLight, mode: .food, title: "黄色い照明の色",
-      body: "店内の電球と窓の光が混ざると、料理の色が不自然になることがあります。\n色は、撮ったあとにiPhoneの写真アプリで直せます。",
-      steps: ["窓の光が当たる位置にお皿を動かす", "白いお皿が白く写るか画面で見る", "黄色すぎたら、写真アプリで暖かさを下げる"],
+      body: "店内の電球と窓の光が混ざると、料理の色が不自然になることがあります。\n撮ったあとに「整える」を押すと、黄色っぽさを減らせます。",
+      steps: ["窓の光が当たる位置にお皿を動かす", "白いお皿が白く写るか画面で見る", "黄色すぎたら、撮った写真を開いて「整える」を押す"],
       photo: .bundled("thirds-cake"), photoFocus: 0.7),
     Article(
       id: .glossAndCut, mode: .food, title: "つやと断面",

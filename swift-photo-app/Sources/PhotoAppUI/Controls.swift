@@ -44,3 +44,29 @@ struct OutlineToggleButton: View {
     .accessibilityLabel(label)
   }
 }
+
+/// 写真を明るく自然な色に整えるかどうかの切り替え。
+struct ToneToggleButton: View {
+  let isOn: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 5) {
+        Image(systemName: "wand.and.sparkles")
+        Text("整える")
+      }
+      .font(.system(size: 14, weight: .semibold))
+      .foregroundStyle(isOn ? Theme.accent : Theme.line)
+      .padding(.horizontal, 12)
+      .frame(height: 36)
+      .glassCapsule()
+      .frame(height: 44)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .fixedSize()
+    .accessibilityHint("明るさと色を直します。保存した写真は変わりません")
+    .accessibilityAddTraits(isOn ? .isSelected : [])
+  }
+}

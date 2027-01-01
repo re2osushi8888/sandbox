@@ -37,18 +37,39 @@ public enum PhotoCropper {
       width: isSideways ? height : width, height: isSideways ? width : height)
     if centeredCrop(of: size, aspect: aspect).size == size { return data }
 
+    let photo = try UprightPhoto(data)
+    let upright = CGSize(width: photo.image.width, height: photo.image.height)
+    guard let cropped = photo.image.cropping(to: centeredCrop(of: upright, aspect: aspect))
+    else { throw Failure.unreadable }
+    return try photo.encode(cropped)
+  }
+}
+
+/// 向きを正して展開した写真。加工したあと、撮影情報を引き継いで元の形式に戻せる。
+struct UprightPhoto {
+  let image: CGImage
+  private let type: CFString
+  private let properties: [CFString: Any]
+
+  init(_ data: Data) throws {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let width = properties[kCGImagePropertyPixelWidth] as? Int,
+      let height = properties[kCGImagePropertyPixelHeight] as? Int
+    else { throw PhotoCropper.Failure.unreadable }
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
       kCGImageSourceCreateThumbnailWithTransform: true,
       kCGImageSourceThumbnailMaxPixelSize: max(width, height),
     ]
-    guard
-      let upright = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-      let cropped = upright.cropping(
-        to: centeredCrop(
-          of: CGSize(width: upright.width, height: upright.height), aspect: aspect))
-    else { throw Failure.unreadable }
+    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    else { throw PhotoCropper.Failure.unreadable }
+    self.image = image
+    self.properties = properties
+    type = CGImageSourceGetType(source) ?? "public.jpeg" as CFString
+  }
 
+  func encode(_ image: CGImage) throws -> Data {
     var metadata: [CFString: Any] = [
       kCGImagePropertyOrientation: 1,
       kCGImageDestinationLossyCompressionQuality: 0.92,
@@ -62,12 +83,10 @@ public enum PhotoCropper {
     }
 
     let output = NSMutableData()
-    guard
-      let destination = CGImageDestinationCreateWithData(
-        output, CGImageSourceGetType(source) ?? "public.jpeg" as CFString, 1, nil)
-    else { throw Failure.unwritable }
-    CGImageDestinationAddImage(destination, cropped, metadata as CFDictionary)
-    guard CGImageDestinationFinalize(destination) else { throw Failure.unwritable }
+    guard let destination = CGImageDestinationCreateWithData(output, type, 1, nil)
+    else { throw PhotoCropper.Failure.unwritable }
+    CGImageDestinationAddImage(destination, image, metadata as CFDictionary)
+    guard CGImageDestinationFinalize(destination) else { throw PhotoCropper.Failure.unwritable }
     return output as Data
   }
 }

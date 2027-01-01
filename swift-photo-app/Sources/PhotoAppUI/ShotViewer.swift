@@ -12,6 +12,8 @@ struct ShotViewer: View {
   /// 写真をそのまま見るために、線は最初は隠す。
   @State private var showsLines = false
   @State private var isPinching = false
+  /// 整えてもほとんど変わらない写真。押しても反応がないと思われないように、そう伝える。
+  @State private var subtleID: Shot.ID?
   @Environment(\.openURL) private var openURL
 
   private static let photosURL = URL(string: "photos-redirect://")!
@@ -44,6 +46,21 @@ struct ShotViewer: View {
       }
     }
     .sensoryFeedback(.selection, trigger: currentID)
+    .sensoryFeedback(.selection, trigger: current?.isToned)
+    .task(id: toneKey) { await checkTone() }
+  }
+
+  private var toneKey: [Int?] { [currentID, current?.isToned == true ? 1 : 0] }
+
+  private func checkTone() async {
+    subtleID = nil
+    guard let current, let mode = current.tone else { return }
+    let photo = current.photo
+    let isSubtle = await Task.detached {
+      BundledPhotos.downsampled(photo, maxPixel: 200)
+        .map { PhotoToner.isSubtle($0, mode: mode) } ?? false
+    }.value
+    if isSubtle, !Task.isCancelled { subtleID = current.id }
   }
 
   private var pager: some View {
@@ -74,6 +91,9 @@ struct ShotViewer: View {
         .lineLimit(1)
         .minimumScaleFactor(0.75)
       Spacer(minLength: 8)
+      if let current, current.preset.mode.canTone {
+        ToneToggleButton(isOn: current.isToned) { send(.toneToggled(current.id)) }
+      }
       OutlineToggleButton(isOn: showsLines, label: showsLines ? "線を隠す" : "線を重ねる") {
         showsLines.toggle()
       }
@@ -86,6 +106,7 @@ struct ShotViewer: View {
   private var caption: String {
     guard let current else { return "" }
     if case .failed(let message) = current.status { return message }
+    if subtleID == current.id { return "ほとんど変わりません" }
     return "\(current.preset.name)・\(Zoom.label(current.zoom))"
   }
 
@@ -117,7 +138,7 @@ struct ShotViewer: View {
     return Button {
       withAnimation(.snappy) { currentID = shot.id }
     } label: {
-      ShotImage(photo: shot.photo, maxPixel: 200)
+      ShotImage(photo: shot.photo, maxPixel: 200, tone: shot.tone)
         .frame(width: 42, height: 56)
         .clipShape(.rect(cornerRadius: 8))
         .overlay {
@@ -177,7 +198,7 @@ private struct ShotPage: View {
 
   var body: some View {
     ZStack {
-      ShotImage(photo: shot.photo, maxPixel: 1800)
+      ShotImage(photo: shot.photo, maxPixel: 1800, tone: shot.tone)
       if let detail {
         FillImage(image: Image(decorative: detail, scale: 1))
       }
@@ -197,8 +218,10 @@ private struct ShotPage: View {
     }
     .task(id: scale > 1) {
       if scale > 1 {
-        let photo = shot.photo
-        detail = await Task.detached { BundledPhotos.downsampled(photo, maxPixel: 4032) }.value
+        let (photo, tone) = (shot.photo, shot.tone)
+        detail = await Task.detached {
+          BundledPhotos.rendered(photo, maxPixel: 4032, tone: tone)
+        }.value
       } else {
         // 戻るアニメーションのあいだは、拡大した写真を残す。
         try? await Task.sleep(for: .milliseconds(500))
@@ -207,6 +230,7 @@ private struct ShotPage: View {
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(shot.preset.name)の写真")
+    .accessibilityValue(shot.isToned ? "整えた写真" : "")
     .accessibilityAddTraits(.isImage)
   }
 
@@ -246,23 +270,27 @@ private struct ShareButton: View {
       }
     }
     .buttonStyle(PrimaryButtonStyle())
-    .task(id: shot.id) {
-      let photo = shot.photo
-      preview = await Task.detached { BundledPhotos.downsampled(photo, maxPixel: 300) }.value
-        .map { Image(decorative: $0, scale: 1) }
+    .task(id: [shot.id, shot.isToned ? 1 : 0]) {
+      let (photo, tone) = (shot.photo, shot.tone)
+      let image = await Task.detached {
+        BundledPhotos.rendered(photo, maxPixel: 300, tone: tone)
+      }.value
+      if !Task.isCancelled { preview = image.map { Image(decorative: $0, scale: 1) } }
     }
   }
 }
 
-/// 送るときの写真。撮ったままの形式（JPEG か HEIC）のファイルとして渡す。
+/// 送るときの写真。撮ったままの形式（JPEG か HEIC）のファイルとして渡す。整えるのは、送る直前に行う。
 private struct SharedPhoto: Transferable {
   let id: Shot.ID
   let data: Data
+  let tone: ShootingMode?
   let type: UTType
 
   init(_ shot: Shot) {
     id = shot.id
     data = shot.photo
+    tone = shot.tone
     let identifier = CGImageSourceCreateWithData(shot.photo as CFData, nil)
       .flatMap { CGImageSourceGetType($0) }
     type =
@@ -280,9 +308,9 @@ private struct SharedPhoto: Transferable {
 
   private func file() throws -> SentTransferredFile {
     let url = FileManager.default.temporaryDirectory
-      .appendingPathComponent("photo-\(id)")
+      .appendingPathComponent("photo-\(id)\(tone == nil ? "" : "-toned")")
       .appendingPathExtension(type.preferredFilenameExtension ?? "jpg")
-    try data.write(to: url)
+    try (tone.map { try PhotoToner.tone(data, mode: $0) } ?? data).write(to: url)
     return SentTransferredFile(url)
   }
 }

@@ -51,6 +51,15 @@ enum BundledPhotos {
   }
 }
 
+extension BundledPhotos {
+  /// 縮小し、`tone` があれば整える。
+  static func rendered(_ data: Data, maxPixel: Int, tone: ShootingMode?) -> CGImage? {
+    let image = downsampled(data, maxPixel: maxPixel)
+    guard let tone else { return image }
+    return image.flatMap { PhotoToner.tone($0, mode: tone) ?? $0 }
+  }
+}
+
 /// 親の大きさいっぱいに写真を敷く。はみ出した分がレイアウトに影響しないようにする。
 struct FillImage: View {
   let image: Image
@@ -110,6 +119,7 @@ struct BundledPhoto: View {
 struct ShotImage: View {
   let photo: Data
   let maxPixel: Int
+  var tone: ShootingMode?
   @State private var decoded: CGImage?
 
   var body: some View {
@@ -119,10 +129,21 @@ struct ShotImage: View {
         FillImage(image: Image(decorative: decoded, scale: 1))
       }
     }
-    .task(id: photo) {
-      let (photo, maxPixel) = (photo, maxPixel)
-      decoded = await Task.detached { BundledPhotos.downsampled(photo, maxPixel: maxPixel) }.value
+    .task(id: Request(photo: photo, tone: tone)) {
+      let (photo, maxPixel, tone) = (photo, maxPixel, tone)
+      let image = await Task.detached {
+        BundledPhotos.rendered(photo, maxPixel: maxPixel, tone: tone)
+      }.value
+      // 続けて切り替えたとき、古い結果で上書きしない。
+      if !Task.isCancelled { decoded = image }
     }
+  }
+}
+
+extension ShotImage {
+  private struct Request: Equatable {
+    let photo: Data
+    let tone: ShootingMode?
   }
 }
 

@@ -8,6 +8,11 @@ public struct Shot: Equatable, Sendable, Identifiable {
   public let preset: CompositionPreset
   public let zoom: Double
   public var status: SaveStatus
+  /// 「整える」を選んでいるか。見るときと送るときだけに効き、保存した写真は変えない。
+  public var isToned = false
+
+  /// 整えるときのかけ方。整えないなら nil。
+  public var tone: ShootingMode? { isToned ? preset.mode : nil }
 
   public init(
     id: Int, photo: Data, preset: CompositionPreset, zoom: Double, status: SaveStatus = .saving
@@ -106,6 +111,7 @@ public enum CameraEvent: Equatable, Sendable {
   case saved(Shot.ID)
   case saveFailed(Shot.ID, String)
   case saveRetried(Shot.ID)
+  case toneToggled(Shot.ID)
   case viewerClosed
   case lastShotTapped
 }
@@ -269,6 +275,12 @@ public func reduce(
 
   case (.ready, .lastShotTapped):
     if !state.shots.isEmpty { next.phase = .viewing }
+
+  case (.viewing, .toneToggled(let id)):
+    guard let index = state.shots.firstIndex(where: { $0.id == id }),
+      state.shots[index].preset.mode.canTone
+    else { break }
+    next.shots[index].isToned.toggle()
 
   case (.viewing, .viewerClosed):
     next.phase = .ready
