@@ -1,4 +1,6 @@
 import CoreGraphics
+import Foundation
+import ImageIO
 import Testing
 
 @testable import PhotoAppCore
@@ -22,6 +24,22 @@ struct ArticleTests {
     for article in Article.all {
       #expect((3...4).contains(article.steps.count), "\(article.title)")
       #expect(article.body.split(whereSeparator: { "。\n".contains($0) }).count <= 2)
+    }
+  }
+
+  @Test("コツと作例の写真は、縦 3:4 で、表示に足りる大きさがある")
+  func photoFiles() throws {
+    let folder = URL(filePath: #filePath).deletingLastPathComponent()
+      .appending(path: "../../Sources/PhotoAppUI/Resources/Examples")
+    let names =
+      Article.all.compactMap(\.photoName) + Article.all.flatMap(\.lights).map(\.id)
+      + CompositionPreset.all.flatMap(\.examples).map(\.id)
+    for name in Set(names) {
+      let url = folder.appending(path: "\(name).jpg")
+      let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil), "\(name)")
+      let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil), "\(name)")
+      #expect(image.width >= 675, "\(name)")
+      #expect(abs(Double(image.width) / Double(image.height) - 0.75) < 0.01, "\(name)")
     }
   }
 

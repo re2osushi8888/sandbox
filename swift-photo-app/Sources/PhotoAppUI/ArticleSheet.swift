@@ -15,7 +15,7 @@ struct ArticleSheet: View {
         // コラムがあるコツは、そちらの写真が見本を兼ねる。
         if article.lights.isEmpty {
           ArticleThumbnail(article: article, maxPixel: 1200)
-            .frame(height: 200)
+            .aspectRatio(4 / 3, contentMode: .fit)
             .clipShape(.rect(cornerRadius: 18))
             .padding(.horizontal, 21)
         }

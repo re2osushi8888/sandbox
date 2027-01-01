@@ -27,6 +27,8 @@ public struct Article: Identifiable, Equatable, Sendable {
   public let body: String
   public let steps: [String]
   public let photo: Photo
+  /// 縦 3:4 の写真を切り抜くときの位置。0 で上端、1 で下端に寄せる。主役が切れないように決める。
+  public var photoFocus: Double = 0.5
   /// 撮り方がひとつに決まるコツだけが持つ。ボタンを押すと、この撮り方に切り替わる。
   public var presetID: CompositionPreset.ID? = nil
   /// 影から光の向きを読むコラム。光のコツだけが持つ。

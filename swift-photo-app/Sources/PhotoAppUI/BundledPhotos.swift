@@ -2,7 +2,7 @@ import ImageIO
 import PhotoAppCore
 import SwiftUI
 
-/// パッケージに同梱した写真。今はデザイン画像から切り出した仮素材。
+/// パッケージに同梱した写真。どれも縦 3:4。
 enum BundledPhotos {
   /// 何度も出す小さな写真だけを残す。大きな写真は1枚で約4MBになるので、表示している間だけ持つ。
   private static let maxCachedPixel = 240
@@ -62,18 +62,39 @@ struct FillImage: View {
   }
 }
 
+/// 写真を敷き、縦にはみ出す分を `focus`（0 で上端、1 で下端）に寄せて切り抜く。
+private struct FocusedImage: View {
+  let image: CGImage
+  let focus: Double
+
+  var body: some View {
+    GeometryReader { proxy in
+      let (width, height) = (CGFloat(image.width), CGFloat(image.height))
+      let scale = max(proxy.size.width / width, proxy.size.height / height)
+      Image(decorative: image, scale: 1)
+        .resizable()
+        .frame(width: width * scale, height: height * scale)
+        .offset(
+          x: (proxy.size.width - width * scale) / 2,
+          y: (proxy.size.height - height * scale) * focus)
+    }
+    .clipped()
+  }
+}
+
 /// 同梱の写真を、親の大きさいっぱいに敷く。読み込めるまでは同じ大きさの下地を出す。
 /// `maxPixel` は表示に必要な長辺の画素数。小さな表示で大きな写真を展開しないようにする。
 struct BundledPhoto: View {
   let name: String
   let maxPixel: Int
+  var focus: Double = 0.5
   @State private var loaded: (name: String, image: CGImage)?
 
   var body: some View {
     if let image = BundledPhotos.cached(name, maxPixel: maxPixel)
       ?? loaded.flatMap({ $0.name == name ? $0.image : nil })
     {
-      FillImage(image: Image(decorative: image, scale: 1))
+      FocusedImage(image: image, focus: focus)
     } else {
       Theme.sketch.opacity(0.15)
         .task(id: name) {
@@ -125,7 +146,7 @@ struct ArticleThumbnail: View {
 
   var body: some View {
     if let name = article.photoName {
-      BundledPhoto(name: name, maxPixel: maxPixel)
+      BundledPhoto(name: name, maxPixel: maxPixel, focus: article.photoFocus)
     } else if case .symbol(let name) = article.photo {
       Theme.accent.opacity(0.3).overlay {
         GeometryReader { proxy in
