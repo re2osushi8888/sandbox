@@ -16,6 +16,8 @@ struct ShotViewer: View {
   @State private var subtleID: Shot.ID?
   @Environment(\.openURL) private var openURL
 
+  /// 右に「保存」と「アルバム」を並べても重ならない幅。
+  private static let mainWidth: CGFloat = 136
   private static let photosURL = URL(string: "photos-redirect://")!
 
   init(shots: [Shot], send: @escaping (CameraEvent) -> Void) {
@@ -162,24 +164,23 @@ struct ShotViewer: View {
 
   private var mainRow: some View {
     ZStack {
-      HStack {
+      HStack(spacing: 0) {
         SheetButton(title: "戻る", systemImage: "camera", accessibilityLabel: "撮影に戻る") {
           send(.viewerClosed)
         }
         Spacer()
         if let current, current.isToned {
           tonedSaveButton(current)
-        } else {
-          SheetButton(
-            title: "アルバム", systemImage: "photo.on.rectangle", accessibilityLabel: "写真アプリ"
-          ) { openURL(Self.photosURL) }
         }
+        SheetButton(
+          title: "アルバム", systemImage: "photo.on.rectangle", accessibilityLabel: "写真アプリ"
+        ) { openURL(Self.photosURL) }
       }
       mainAction
     }
   }
 
-  /// 整えた写真を、別の1枚として保存する。整えているあいだだけ「アルバム」の場所に出す。
+  /// 整えた写真を、別の1枚として保存する。整えているあいだだけ「アルバム」の左に出す。
   @ViewBuilder private func tonedSaveButton(_ shot: Shot) -> some View {
     switch shot.tonedStatus {
     case .saved:
@@ -201,10 +202,10 @@ struct ShotViewer: View {
       if case .failed = current.status {
         Button("もう一度保存") { send(.saveRetried(current.id)) }
           .buttonStyle(PrimaryButtonStyle())
-          .frame(width: 150)
+          .frame(width: Self.mainWidth)
       } else {
         ShareButton(shot: current)
-          .frame(width: 150)
+          .frame(width: Self.mainWidth)
       }
     }
   }
