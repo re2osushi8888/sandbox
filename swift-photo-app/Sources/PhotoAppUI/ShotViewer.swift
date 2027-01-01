@@ -97,11 +97,19 @@ struct ShotViewer: View {
           .foregroundStyle(Theme.ink, Theme.accent)
           .accessibilityHidden(true)
       }
-      Text(caption)
-        .font(.system(size: 15, weight: .semibold))
-        // 保存できなかった理由は、直し方まで読めるように2行まで出す。
-        .lineLimit(failure != nil ? 2 : 1)
-        .minimumScaleFactor(0.75)
+      VStack(alignment: .leading, spacing: 1) {
+        if let technique {
+          Text(technique)
+            .font(.system(size: 18, weight: .bold))
+            .lineLimit(1)
+        }
+        Text(caption)
+          .font(.system(size: technique == nil ? 15 : 13, weight: .semibold))
+          // 保存できなかった理由は、直し方まで読めるように2行まで出す。
+          .lineLimit(failure != nil ? 2 : 1)
+      }
+      .minimumScaleFactor(0.75)
+      .accessibilityElement(children: .combine)
       Spacer(minLength: 8)
       if let current {
         ToneToggleButton(isOn: current.isToned) { send(.toneToggled(current.id)) }
@@ -113,6 +121,12 @@ struct ShotViewer: View {
     .padding(.leading, 20)
     .padding(.trailing, 14)
     .frame(height: 44)
+  }
+
+  /// 構図の名前。ほかのお知らせを出しているあいだは出さない。
+  private var technique: String? {
+    guard let current, failure == nil, subtleID != current.id else { return nil }
+    return current.preset.technique
   }
 
   private var caption: String {

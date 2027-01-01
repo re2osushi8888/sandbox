@@ -18,8 +18,14 @@ struct ExamplesSheet: View {
   private var content: some View {
     VStack(alignment: .leading, spacing: 18) {
       HStack {
-        Text("\(preset.name)の作例")
-          .scaledFont(24, .bold)
+        VStack(alignment: .leading, spacing: 4) {
+          Text("\(preset.name)の作例")
+            .scaledFont(16, .medium)
+          Text(preset.technique)
+            .scaledFont(32, .bold)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
         Spacer()
         if !preset.examples.isEmpty { guideToggle }
       }
@@ -97,12 +103,17 @@ private struct ExplanationSheet: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 18) {
         VStack(alignment: .leading, spacing: 4) {
-          Text(preset.name)
-            .scaledFont(24, .bold)
-          Text("この撮り方は「\(preset.technique)」といいます")
-            .scaledFont(13)
-            .opacity(0.7)
+          Text("「\(preset.name)」の撮り方は")
+            .scaledFont(16, .medium)
+          HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(preset.technique)
+              .scaledFont(32, .bold)
+            Text("といいます")
+              .scaledFont(16, .medium)
+          }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
         section("向いている主役", preset.subjects)
         section("こう写る", preset.effect)
         StepList(steps: preset.steps)
