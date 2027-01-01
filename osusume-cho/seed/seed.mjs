@@ -18,7 +18,7 @@ const bucket = "osusume-cho-photos";
 // トークンは入れるたびに作る乱数（192 ビット）。すでに行があれば元のトークンを残すので、再実行しても URL は変わらない。
 // リポジトリには固定のトークンを置かない
 const newToken = () => randomBytes(24).toString("base64url");
-// Mac のローカルの帳面の持ち主（src/worker/session.ts の LOCAL_USER_ID）
+// Mac のローカルの帳面の持ち主（src/worker/domain/login.ts の LOCAL_BOOK）
 const OWNER = "owner";
 const FRIEND = { id: "sample-friend-a", name: "【サンプル】友達A" };
 const QUESTION = { id: "sample-question-1", body: "渋谷でランチ、おすすめ教えて" };
@@ -113,6 +113,8 @@ const sampleLists = [
 
 const photoId = (place, n) => `sample-${place.slug}-photo-${n}`;
 const photoKey = (place, n) => `sample/${place.slug}-${n}.jpg`;
+// 一覧用の小さな版（seed/small.ts で作った <名前>-s.jpg）
+const smallKey = (place, n) => `sample/${place.slug}-${n}-s.jpg`;
 const placeId = (place) => `sample-${place.slug}`;
 
 const q = (value) => (value === null ? "NULL" : typeof value === "number" ? String(value) : `'${String(value).replaceAll("'", "''")}'`);
@@ -128,9 +130,9 @@ const d1Rows = (sql) => {
   return JSON.parse(out.slice(out.indexOf("["))).flatMap((r) => r.results);
 };
 
-/** サンプルの場所に付いている写真の R2 のキー（自分で足した写真も含む） */
+/** サンプルの場所に付いている写真の R2 のキー（自分で足した写真と、小さな版も含む） */
 function existingSampleKeys() {
-  return d1Rows(`SELECT r2_key FROM photos WHERE place_id IN (${list(placeIds)})`).map((row) => row.r2_key);
+  return d1Rows(`SELECT r2_key, small_r2_key FROM photos WHERE place_id IN (${list(placeIds)})`).flatMap((row) => [row.r2_key, row.small_r2_key].filter(Boolean));
 }
 
 const deleteLists = `DELETE FROM lists WHERE id IN (${list(sampleLists.map((l) => l.id))});`;
@@ -167,7 +169,7 @@ function insertStatements() {
     }
     for (let n = 1; n <= place.photos; n++) {
       statements.push(
-        `INSERT INTO photos (id, place_id, r2_key, content_type, position) VALUES (${list([photoId(place, n), id, photoKey(place, n)])}, 'image/jpeg', ${n - 1});`,
+        `INSERT INTO photos (id, place_id, r2_key, small_r2_key, content_type, position) VALUES (${list([photoId(place, n), id, photoKey(place, n), smallKey(place, n)])}, 'image/jpeg', ${n - 1});`,
       );
     }
   }
@@ -204,7 +206,7 @@ if (process.argv.includes("--if-empty")) {
 }
 const oldKeys = existingSampleKeys();
 
-const newKeys = remove ? [] : places.flatMap((place) => Array.from({ length: place.photos }, (_, i) => photoKey(place, i + 1)));
+const newKeys = remove ? [] : places.flatMap((place) => Array.from({ length: place.photos }, (_, i) => [photoKey(place, i + 1), smallKey(place, i + 1)]).flat());
 // DB の行を先に消し、そのあとで R2 を消す（途中で失敗しても、写真の行だけが残ることはない）
 execSql(remove ? removeStatements() : [...deleteStatements(), ...insertStatements()]);
 mkdirSync(stateDir(), { recursive: true });
@@ -212,16 +214,19 @@ writeFileSync(settled, "");
 for (const key of oldKeys.filter((key) => !newKeys.includes(key))) r2("delete", `${bucket}/${key}`);
 
 if (remove) {
-  console.log(`サンプルを消しました（場所 ${places.length} 件、リスト ${sampleLists.length} 件、友達リンク 1 本、質問 1 件、写真 ${oldKeys.length} 枚）。自分のデータはそのままです`);
+  console.log(`サンプルを消しました（場所 ${places.length} 件、リスト ${sampleLists.length} 件、友達リンク 1 本、質問 1 件、写真 ${oldKeys.filter((key) => !key.endsWith("-s.jpg")).length} 枚）。自分のデータはそのままです`);
 } else {
   for (const place of places) {
     for (let n = 1; n <= place.photos; n++) {
       const file = path.join(photoDir, `${place.slug}-${n}.jpg`);
       if (!existsSync(file)) throw new Error(`写真がありません: ${file}（node seed/make-photos.mjs で作れます）`);
       r2("put", `${bucket}/${photoKey(place, n)}`, "--file", file, "--content-type", "image/jpeg");
+      const small = path.join(photoDir, `${place.slug}-${n}-s.jpg`);
+      if (!existsSync(small)) throw new Error(`小さな写真がありません: ${small}（node seed/small.ts で作れます）`);
+      r2("put", `${bucket}/${smallKey(place, n)}`, "--file", small, "--content-type", "image/jpeg");
     }
   }
-  console.log(`seed: 場所 ${places.length} 件、リスト ${sampleLists.length} 件、写真 ${newKeys.length} 枚を入れました`);
+  console.log(`seed: 場所 ${places.length} 件、リスト ${sampleLists.length} 件、写真 ${newKeys.length / 2} 枚（と小さな版）を入れました`);
   const [friend] = d1Rows(`SELECT token FROM friends WHERE id = ${q(FRIEND.id)}`);
   const [question] = d1Rows(`SELECT token FROM questions WHERE id = ${q(QUESTION.id)}`);
   console.log("  友達に見せるリンク（【サンプル】友達A）: http://localhost:5173/b/" + friend.token);

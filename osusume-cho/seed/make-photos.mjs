@@ -681,4 +681,4 @@ try {
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
-console.log(`${readdirSync(outDir).filter((n) => n.endsWith(".jpg")).length} 枚`);
+console.log(`${readdirSync(outDir).filter((n) => n.endsWith(".jpg") && !n.endsWith("-s.jpg")).length} 枚`);

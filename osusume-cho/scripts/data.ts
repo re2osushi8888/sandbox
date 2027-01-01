@@ -1,7 +1,8 @@
 // ローカルの D1 / R2 の持ち運び。使い方は mise.toml のタスクを参照
 //   prepare   置き場を作り、worktree の中に残った古い状態があれば移す
 //   backup    backups/<日時>/ へコピーする
-//   restore   backups の中の 1 つで state/ を置き換える（開発サーバーを止めてから）
+//   migrate   まだ適用していないマイグレーションがあれば、backup を取ってから適用する
+//   restore   backups の中の 1 つで state/ を置き換え、マイグレーションを適用する（開発サーバーを止めてから）
 //   reset     backup を取ってから state/ だけを消す
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
@@ -11,7 +12,8 @@ import { pathToFileURL } from "node:url";
 import { assertSafeDir, backupsDir, dataDir, stateDir } from "../data-dir.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
-const PORT = 5173;
+// 差し替えるのはテストだけ（持ち主の開発サーバーが動いていても、復元を試せるように）
+const PORT = Number(process.env.OSUSUME_DEV_PORT ?? 5173);
 const V3 = "v3";
 
 const fail = (message: string): never => {
@@ -81,7 +83,13 @@ function verify(v3: string): string[] {
     }
   }
   for (const db of l.d1) {
-    for (const p of rows<{ r2_key: string }>(db, "SELECT r2_key FROM photos")) if (!keys.has(p.r2_key)) problems.push(`写真の行に対応する R2 の物が無い: ${p.r2_key}`);
+    // 小さな版の列（0006）が無い古いバックアップも確かめられるようにする
+    const hasSmall = rows<{ name: string }>(db, "SELECT name FROM pragma_table_info('photos')").some((c) => c.name === "small_r2_key");
+    const photos = rows<{ r2_key: string; small_r2_key: string | null }>(db, `SELECT r2_key, ${hasSmall ? "small_r2_key" : "NULL AS small_r2_key"} FROM photos`);
+    for (const p of photos) {
+      if (!keys.has(p.r2_key)) problems.push(`写真の行に対応する R2 の物が無い: ${p.r2_key}`);
+      if (p.small_r2_key && !keys.has(p.small_r2_key)) problems.push(`写真の行に対応する小さな版の R2 の物が無い: ${p.small_r2_key}`);
+    }
   }
   return problems;
 }
@@ -140,6 +148,22 @@ function backup(suffix = ""): string | null {
   return fail("バックアップを確実に取れませんでした。開発サーバーを止めてからもう一度実行してください");
 }
 
+/** 適用した記録を読んで、どれかの D1 に足りないマイグレーションがあるか。wrangler を起こさないので、すぐ終わる */
+function migrationState(v3: string): { pending: boolean; hasData: boolean } {
+  const names = readdirSync(path.join(root, "migrations")).filter((f) => f.endsWith(".sql"));
+  // 動いている最中かもしれないので、immutable では開かない
+  const query = (db: string, sql: string) => sqlite(db, sql).split("\n").filter(Boolean);
+  const applied = layout(v3).d1.map((db) => (query(db, "SELECT name FROM sqlite_master WHERE name = 'd1_migrations'").length ? query(db, "SELECT name FROM d1_migrations") : []));
+  return {
+    pending: applied.length === 0 || applied.some((done) => names.some((name) => !done.includes(name))),
+    hasData: applied.some((done) => done.length > 0),
+  };
+}
+
+// 標準入力を渡さないので、wrangler は確認を聞かずに適用する
+const applyMigrations = (persistTo: string) =>
+  execFileSync(path.join(root, "node_modules/.bin/wrangler"), ["d1", "migrations", "apply", "DB", "--local", "--persist-to", persistTo], { cwd: root, stdio: ["ignore", "inherit", "inherit"] });
+
 async function prepare() {
   mkdirSync(stateDir(), { recursive: true });
   const legacy = path.join(root, ".wrangler", "state");
@@ -168,6 +192,13 @@ if (command === "prepare") {
   const dest = backup();
   if (!dest) fail(`バックアップするデータがありません（${path.join(stateDir(), V3, "d1")} が無い）`);
   console.log(`バックアップしました: ${dest}`);
+} else if (command === "migrate") {
+  const { pending, hasData } = migrationState(path.join(stateDir(), V3));
+  if (pending) {
+    const dest = hasData ? backup("-before-migrate") : null;
+    if (dest) console.log(`マイグレーションの前にバックアップしました: ${dest}`);
+    applyMigrations(stateDir());
+  }
 } else if (command === "restore") {
   if (!arg) fail("使い方: mise run restore <バックアップのフォルダ>");
   await requireStopped("復元");
@@ -180,6 +211,13 @@ if (command === "prepare") {
   const staging = path.join(dataDir(), "state.restoring");
   removeInside(staging);
   copyState(folder, path.join(staging, V3));
+  // 古いバックアップには、いまのコードが使う列が無いことがある。置き換える前に適用するので、失敗してもいまの状態は残る
+  try {
+    if (migrationState(path.join(staging, V3)).pending) applyMigrations(staging);
+  } catch {
+    removeInside(staging);
+    fail("復元したデータにマイグレーションを適用できませんでした（いまの状態はそのままです）");
+  }
   const after = verify(path.join(staging, V3));
   if (after.length > 0) {
     removeInside(staging);
@@ -196,5 +234,5 @@ if (command === "prepare") {
   mkdirSync(stateDir(), { recursive: true });
   console.log(`${stateDir()} を空にしました（backups/ はそのままです）`);
 } else {
-  fail("使い方: node scripts/data.ts prepare | backup | restore <フォルダ> | reset");
+  fail("使い方: node scripts/data.ts prepare | backup | migrate | restore <フォルダ> | reset");
 }
