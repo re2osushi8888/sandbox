@@ -64,3 +64,8 @@
 | light-latte.jpg | www.Pixel.la Free Stock Photos | https://commons.wikimedia.org/wiki/File:Light-heart-coffee-espresso_(23698558204).jpg |
 | person-selfie-smile.jpg | 記載なし（CC0-Photographers） | https://pxhere.com/en/photo/750013 |
 | person-selfie-scarf.jpg | 記載なし（CC0-Photographers） | https://pxhere.com/en/photo/642877 |
+| wide-lake.jpg | Ethan Conley | https://commons.wikimedia.org/wiki/File:Diablo_(186502661).jpeg |
+| wide-flowers.jpg | Ethan Conley | https://commons.wikimedia.org/wiki/File:Glacier_Flowers_(196585475).jpeg |
+| wide-lookup.jpg | Pablo Samuel | https://commons.wikimedia.org/wiki/File:Look_Up_(212865085).jpeg |
+| wide-puddle.jpg | Redd Angelo | https://commons.wikimedia.org/wiki/File:Bloomin_(Unsplash).jpg |
+| wide-window.jpg | Luca Bravo | https://commons.wikimedia.org/wiki/File:Pair_of_boats_on_water_in_Lago_di_Braies_(Unsplash).jpg |

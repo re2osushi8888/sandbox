@@ -8,6 +8,7 @@ public struct Article: Identifiable, Equatable, Sendable {
     case faceLight, faceDistance, cameraHeight, behindHead, calling, selfie, groupSelfie, viewSelfie
     // 風景
     case horizonPosition, nearObject, skyBrightness, straightBuilding, zoomChoice
+    case wideView, wideGround, wideLookUp, widePuddle, wideFrame
   }
 
   /// 見出しの横と本文の上に出す写真。
@@ -31,6 +32,8 @@ public struct Article: Identifiable, Equatable, Sendable {
   public var photoFocus: Double = 0.5
   /// 撮り方がひとつに決まるコツだけが持つ。ボタンを押すと、この撮り方に切り替わる。
   public var presetID: CompositionPreset.ID? = nil
+  /// 撮り方のおすすめと違う倍率で撮るコツだけが持つ。ボタンを押すと、この倍率にする。
+  public var zoom: Double? = nil
   /// 影から光の向きを読むコラム。光のコツだけが持つ。
   public var lights: [LightExample] = []
 }

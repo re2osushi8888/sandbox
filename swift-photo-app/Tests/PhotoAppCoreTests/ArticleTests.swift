@@ -52,6 +52,15 @@ struct ArticleTests {
     }
   }
 
+  @Test("倍率を決めるコツは、撮り方も決めていて、倍率のボタンにある値を使う")
+  func zoomIsSelectable() {
+    for article in Article.all {
+      guard let zoom = article.zoom else { continue }
+      let preset = article.presetID.map { CompositionPreset.preset($0) }
+      #expect(preset.map { Zoom.stops(for: $0.side).contains(zoom) } == true, "\(article.title)")
+    }
+  }
+
   @Test("作例を写真にするコツは、人物と風景の構図を指す")
   func examplePhotoPreset() {
     for article in Article.all {

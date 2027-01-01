@@ -4,7 +4,7 @@ import SwiftUI
 /// コツ1本の中身。
 struct ArticleSheet: View {
   let article: Article
-  let shoot: (CompositionPreset.ID) -> Void
+  let shoot: (Article) -> Void
 
   var body: some View {
     ScrollView {
@@ -29,7 +29,7 @@ struct ArticleSheet: View {
         StepList(steps: article.steps)
           .padding(.horizontal, 21)
         if let id = article.presetID {
-          Button("「\(CompositionPreset.preset(id).name)」で撮る") { shoot(id) }
+          Button(shootLabel(id)) { shoot(article) }
             .buttonStyle(PrimaryButtonStyle())
             .padding(.horizontal, 21)
         }
@@ -38,5 +38,10 @@ struct ArticleSheet: View {
       .padding(.bottom, 24)
     }
     .creamSheet()
+  }
+
+  private func shootLabel(_ id: CompositionPreset.ID) -> String {
+    let name = CompositionPreset.preset(id).name
+    return article.zoom.map { "「\(name)」を\(Zoom.number($0))で撮る" } ?? "「\(name)」で撮る"
   }
 }

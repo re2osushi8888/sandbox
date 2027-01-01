@@ -33,5 +33,40 @@ extension Article {
         "5のときは、ひじを体につける",
       ],
       photo: .example(.road, index: 0), photoFocus: 0.8),
+    // 0.5（超広角）で撮るコツ。
+    Article(
+      id: .wideView, mode: .landscape, title: "0.5で広い景色を撮る",
+      body: "0.5は、近くのものが大きく、遠くのものが小さく写ります。\n遠くの山だけを撮ると小さくなるので、手前から奥まで入れます。",
+      steps: [
+        "手前に岩や木が入る場所に立つ", "手前、真ん中、奥の3つが入るようにする", "四隅に指や余計なものがないか見る", "暗い場所では、0.5をやめて1で撮る",
+      ],
+      photo: .bundled("wide-lake"), presetID: .horizon, zoom: 0.5),
+    Article(
+      id: .wideGround, mode: .landscape, title: "0.5で地面の近くから撮る",
+      body: "花や石にぐっと近づくと、手前が大きく写り、奥の景色まで広く入ります。\n立ったまま撮ると、手前が小さくなります。",
+      steps: [
+        "しゃがんで、花や石に手が届くまで近づく", "スマホを花と同じ高さまで下げる", "花や石を下の点線に入れる", "花や石をタップして、ピントを合わせる",
+      ],
+      photo: .bundled("wide-flowers"), photoFocus: 0.6, presetID: .foreground, zoom: 0.5),
+    Article(
+      id: .wideLookUp, mode: .landscape, title: "0.5で真上を見上げる",
+      body: "木やビルの根元から見上げると、縦の線が空の一点に集まり、高さが強く出ます。\n線が倒れて写るのを、わざと使う撮り方です。",
+      steps: [
+        "幹や壁のすぐ近くに立つ", "0.5にして、スマホを真上に向ける", "線が集まる所を、画面の真ん中か角に置く", "空が白く飛んだら、明るさを少し下げる",
+      ],
+      photo: .bundled("wide-lookup")),
+    Article(
+      id: .widePuddle, mode: .landscape, title: "0.5で水たまりに映す",
+      body: "レンズを水面すれすれに置くと、小さな水たまりでも湖のように写ります。\n雨上がりの、風がないときが向いています。",
+      steps: [
+        "木や建物が映る水たまりを探す", "スマホを上下逆さにして、レンズを水面に近づける", "水ぎわを真ん中の点線に合わせる",
+        "逆さに保存されるので、写真アプリで回す",
+      ],
+      photo: .bundled("wide-puddle"), photoFocus: 0.55, presetID: .reflection, zoom: 0.5),
+    Article(
+      id: .wideFrame, mode: .landscape, title: "0.5で窓や門を額縁にする",
+      body: "窓や門、トンネルの内側から撮ると、ふちが額縁になって景色に目が行きます。\n0.5なら、狭い場所でもふちまで入ります。",
+      steps: ["窓や門から少し下がる", "0.5にして、ふちが途切れないように入れる", "外の景色をタップして、明るさを合わせる"],
+      photo: .bundled("wide-window")),
   ]
 }

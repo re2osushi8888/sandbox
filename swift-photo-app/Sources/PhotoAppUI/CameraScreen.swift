@@ -81,9 +81,10 @@ struct CameraScreen: View {
       SettingsSheet(preferences: state.preferences) { model.send(.preferencesChanged($0)) }
     }
     .sheet(isPresented: $showsTips) {
-      TipsSheet(mode: state.preset.mode) { presetID in
+      TipsSheet(mode: state.preset.mode) { article in
         showsTips = false
-        model.send(.presetSelected(presetID))
+        if let presetID = article.presetID { model.send(.presetSelected(presetID)) }
+        if let zoom = article.zoom { model.send(.zoomSelected(zoom)) }
       }
     }
   }

@@ -4,7 +4,7 @@ import SwiftUI
 /// コツの一覧。
 struct TipsSheet: View {
   let mode: ShootingMode
-  let shoot: (CompositionPreset.ID) -> Void
+  let shoot: (Article) -> Void
   @State private var opened: Article?
 
   private var articles: [Article] { Article.list(for: mode) }
