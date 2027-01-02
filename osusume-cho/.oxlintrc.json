@@ -49,7 +49,7 @@
   "overrides": [
     {
       "files": ["src/client/**"],
-      "rules": { "osusume/no-direct-network": "error", "osusume/no-direct-storage": "error", "osusume/no-direct-navigation": "error" }
+      "rules": { "osusume/no-direct-network": "error", "osusume/no-direct-storage": "error", "osusume/no-direct-navigation": "error", "osusume/no-japanese-text": "error", "osusume/no-top-level-text": "error" }
     },
     // worker の置き場（domain / ports / usecases / io / http / wiring と index.ts）。向きと、SQL を書ける場所
     { "files": ["src/worker/**"], "rules": { "osusume/worker-layers": "error", "osusume/sql-only-in-io": "error" } },
@@ -59,7 +59,9 @@
     { "files": ["src/client/lib/api.ts"], "rules": { "osusume/no-direct-network": "off" } },
     { "files": ["src/client/lib/device.ts"], "rules": { "osusume/no-direct-storage": "off" } },
     { "files": ["src/client/lib/nav.ts"], "rules": { "osusume/no-direct-navigation": "off" } },
+    // 辞書と、日本語のタグ名を鍵にした絵文字の表
+    { "files": ["src/client/i18n/**", "src/client/lib/catalog.ts"], "rules": { "osusume/no-japanese-text": "off" } },
     // テストと、テストで共有する道具は、ブラウザやサーバーの内側を直接触ってよい
-    { "files": ["**/*.test.ts", "**/*.test.tsx", "src/worker/testing/**"], "rules": { "osusume/no-direct-network": "off", "osusume/no-direct-storage": "off", "osusume/no-direct-navigation": "off", "osusume/layer-imports": "off", "osusume/core-purity": "off", "osusume/core-no-throw": "off", "osusume/sql-only-in-io": "off" } }
+    { "files": ["**/*.test.ts", "**/*.test.tsx", "src/worker/testing/**"], "rules": { "osusume/no-direct-network": "off", "osusume/no-direct-storage": "off", "osusume/no-direct-navigation": "off", "osusume/no-japanese-text": "off", "osusume/layer-imports": "off", "osusume/core-purity": "off", "osusume/core-no-throw": "off", "osusume/sql-only-in-io": "off" } }
   ]
 }

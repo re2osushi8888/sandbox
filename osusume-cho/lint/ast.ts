@@ -37,3 +37,12 @@ export function propertyName(node: Node): string | undefined {
   if (node.computed && node.property.type === "Literal" && typeof node.property.value === "string") return node.property.value;
   return undefined;
 }
+
+/** `if (import.meta.vitest) { … }` の中 */
+export function inTestBlock(node: Node): boolean {
+  for (let child = node; child.parent; child = child.parent) {
+    const { type, test, consequent } = child.parent;
+    if (type === "IfStatement" && consequent === child && test.object?.type === "MetaProperty" && propertyName(test) === "vitest") return true;
+  }
+  return false;
+}

@@ -29,7 +29,7 @@ return removed.ok ? c.json({ ok: true }) : failed(c, removed.error);
 remove: removePlace({ places, photoStorage }),
 ```
 
-- 起こると分かっている失敗は、投げずに `err({ kind })` で返す。状態コードと文言は `http/failure.ts` の表が決める
+- 起こると分かっている失敗は、投げずに `err({ kind })` で返す。状態コードと文言（日本語と英語）は `http/failure.ts` の表が決める
 - 判断の無い操作（読むだけの一覧など）は、usecase を作らず、口をそのまま http に渡す
 - 本文は `readBody(c, parse)` で読み、`parse` で domain の型にする。無くてはならない項目も `parse` の中で確かめる
 - 写真を返す応答は、友達向けも自分向けも `http/photo.ts` の `photoResponse` を使う

@@ -20,7 +20,7 @@
 - **データの取得は TanStack Query**。`useQuery` の `queryKey` には、`queryFn` が使う値を全部入れる（`@tanstack/query/exhaustive-deps`）。`QueryClient` は描画の外で1回だけ作る。`useQuery` の結果は分割代入で `...rest` を使わない。
 - 新しく `useMemo` / `useCallback` を足す前に、本当に遅いか確かめる。足すなら理由をコメントに書く。
 - 状態は「URL → サーバーのデータ（Query）→ 画面の state」の順に置き場所を探す。URL に入れるものは `lib/nav.ts`。
-- 画面の文言は日本語。エラーは「何が起きたか」と「どうすればよいか」を書く。
+- 画面の文言は `i18n/` の辞書に日本語と英語で書く（足し方は [design.md](design.md) の「言語」）。エラーは「何が起きたか」と「どうすればよいか」を書く。
 
 ## このアプリだけの決まり（lint が見張る）
 
@@ -30,6 +30,8 @@
 | `localStorage` などは `lib/device.ts` の `store` だけ（`no-direct-storage`） | 書けない環境での失敗を1か所で受ける |
 | `history` / `location` の書き換えは `lib/nav.ts` だけ（`no-direct-navigation`）。戻るは `goBack()` | 積んだ履歴の数と「戻る」の見張りがずれる |
 | `src/client` から `src/worker` を読まない。逆も同じ（`layer-imports`） | 鍵や SQL がブラウザへ届かないように |
+| 日本語を直接書かず、辞書から `t.…` で読む（`no-japanese-text`） | 英語の画面に日本語が残る |
+| `t` はファイルの最上位で読まない（`no-top-level-text`） | 言語を替えても古い文のまま残る |
 | `eslint-disable` には規則名と理由（`-- 理由`）を書く（`disable-needs-reason`） | 緑にするためだけに消さない。直せるならコードを直す |
 
 使われなくなった `disable` は `mise run lint` が報告する。worker 側の決まりは [backend.md](backend.md)。

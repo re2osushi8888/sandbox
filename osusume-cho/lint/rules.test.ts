@@ -6,8 +6,10 @@ import { noDirectNavigation } from "./rules/no-direct-navigation.ts";
 import { noDirectNetwork } from "./rules/no-direct-network.ts";
 import { noDirectStorage } from "./rules/no-direct-storage.ts";
 import { noInsourceTest } from "./rules/no-insource-test.ts";
+import { noJapaneseText } from "./rules/no-japanese-text.ts";
 import { noSkipOnly } from "./rules/no-skip-only.ts";
 import { noTestFileInDomain } from "./rules/no-test-file-in-domain.ts";
+import { noTopLevelText } from "./rules/no-top-level-text.ts";
 import { sqlNeedsUserId } from "./rules/sql-needs-user-id.ts";
 import { sqlOnlyInIo } from "./rules/sql-only-in-io.ts";
 import { workerLayers } from "./rules/worker-layers.ts";
@@ -284,5 +286,37 @@ tester.run("no-skip-only", noSkipOnly as never, {
     { code: "it.skip.each([1])('a', () => {});", filename: TEST, errors: 1 },
     { code: "it('a', { only: true }, () => {});", filename: TEST, errors: 1 },
     { code: "if (import.meta.vitest) { const { it } = import.meta.vitest; it.only('a', () => {}); }", filename: DOMAIN, errors: 1 },
+  ],
+});
+
+tester.run("no-japanese-text", noJapaneseText as never, {
+  valid: [
+    { code: "const x = <b aria-label={t.close}>{t.save}</b>; // 閉じるボタン", filename: CLIENT },
+    { code: "const kana = /[ァ-ヶ]/g; const s = 'Save · 1–2 “ok”';", filename: CLIENT },
+    { code: "const x = <b>{/* 説明 */}📍 … </b>;", filename: CLIENT },
+    { code: "if (import.meta.vitest) { const name = '渋谷'; }", filename: "/app/src/client/lib/x.ts" },
+  ],
+  invalid: [
+    { code: "toast('保存しました');", filename: CLIENT, errors: says("i18n/ja.ts") },
+    { code: "const x = <b>閉じる</b>;", filename: CLIENT, errors: 1 },
+    { code: "const x = <b aria-label=\"カフェ\" />;", filename: CLIENT, errors: 1 },
+    { code: "const s = `${name}さん`;", filename: CLIENT, errors: 1 },
+    { code: "const s = parts.join('・');", filename: CLIENT, errors: 1 },
+    { code: "const s = '？';", filename: CLIENT, errors: 1 },
+  ],
+});
+
+const I18N = "import { t } from '../i18n'; ";
+tester.run("no-top-level-text", noTopLevelText as never, {
+  valid: [
+    { code: I18N + "const label = () => t.close;", filename: CLIENT },
+    { code: I18N + "function X() { return <b>{t.close}</b>; }", filename: CLIENT },
+    { code: "const t = { close: 1 }; const x = t.close;", filename: CLIENT },
+    { code: I18N + "const x = { t: 1 }; const y = x.t;", filename: CLIENT },
+  ],
+  invalid: [
+    { code: I18N + "const LABEL = t.close;", filename: CLIENT, errors: says("関数の中") },
+    { code: I18N + "const OPTIONS = [{ label: t.close }];", filename: CLIENT, errors: 1 },
+    { code: I18N + "const { close } = t;", filename: CLIENT, errors: 1 },
   ],
 });

@@ -1,13 +1,4 @@
-import { propertyName, type Node, type Rule } from "../ast.ts";
-
-/** `if (import.meta.vitest) { … }` の中（テストの値を作れなかったときは、throw で落としてよい） */
-function inTestBlock(node: Node): boolean {
-  for (let child = node; child.parent; child = child.parent) {
-    const { type, test, consequent } = child.parent;
-    if (type === "IfStatement" && consequent === child && test.object?.type === "MetaProperty" && propertyName(test) === "vitest") return true;
-  }
-  return false;
-}
+import { inTestBlock, type Rule } from "../ast.ts";
 
 /** domain/ と usecases/ では、起こりうる失敗を throw で返さない。Result の値で返せば、呼ぶ側が型で処理を忘れられなくなる */
 export const coreNoThrow: Rule = {

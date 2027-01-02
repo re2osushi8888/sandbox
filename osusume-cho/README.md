@@ -17,12 +17,14 @@ mise run dev     # http://localhost:5173
 
 `setup` は何度実行しても同じ状態になる。
 
+ログインを何度も試すときは、`.dev.vars` に `TEST_LOGIN=1` を足して開発サーバーを起動し直すと、ログイン画面に「テスト用: ユーザー1〜3」が出る（開発サーバーだけ。詳しくは [docs/design.md](docs/design.md) の「テスト用のログイン」）。
+
 | タスク | 内容 |
 | --- | --- |
 | `mise run dev` | この Mac の localhost だけで起動 |
 | `mise run lan` | 同じ Wi-Fi の端末から開けるように起動（URL を表示） |
 | `mise run migrate` | まだ適用していないマイグレーションを適用する（`dev` / `lan` の前にも自動で走る）。データがあれば先に `backups/<日時>-before-migrate/` へ取る |
-| `mise run test` | テスト（Workers ランタイム上の本物のローカル D1 / R2 と、Node 上の小さなテスト。鍵の判定・データ置き場の安全確認・送る条件・フォームの差分） |
+| `mise run test` | 速いテスト（Workers ランタイム上の本物のローカル D1 / R2 と、Node 上の小さなテスト。鍵の判定・データ置き場の安全確認・送る条件・フォームの差分）。本物の wrangler を起こす smoke テストは `mise run check` で走る |
 | `mise run lint` | コードの決まりの検査（oxlint。React のルール・アクセシビリティ・TanStack Query・このアプリ独自の決まり。自作ルールは `lint/`、理由と直し方は [docs/react.md](docs/react.md)） |
 | `mise run check` | 型チェック + lint + テスト |
 | `mise run make-small-photos` | 【1回だけ】一覧用の小さな写真が無い、いまの写真に小さな版を作る（`sips` を使う。何度実行しても同じ。開発サーバーは止めてから） |
@@ -55,7 +57,7 @@ mise run dev     # http://localhost:5173
 4. 終わったら Ctrl+C で止める。
 
 **`lan` が表示するのは鍵付きの URL**。一度開いた端末は覚えるので、次からは鍵なしで開ける。鍵がない端末から使えるのは
-友達用の画面（`/b/…`、`/q/…`）と、その API、画面を動かす静的なファイルだけで、自分用の API・`/mcp`・
+友達用の画面（`/b/…`、`/q/…`）と、その API、画面を動かす静的なファイルだけで（`/mcp` は AI のキーがあれば通る）、自分用の API・
 `/src/worker/*`・`/migrations`・`/seed`・`/docs`・設定ファイルは 403 になる（`owner-gate.ts`。許可するものを列挙する方式）。
 鍵なしで通すのは、この Mac 自身（`Host` が `localhost` / `127.0.0.1`）から、プロキシのヘッダ
 （`X-Forwarded-*`、`X-Real-IP`、`Forwarded`、`CF-Connecting-IP`、`CF-Ray`）が付いていないときだけ。トンネルやリバースプロキシの
@@ -73,7 +75,7 @@ Vite の Local Explorer（D1 の中身を丸ごと返す機能）は `vite.confi
 | `migrations/` | D1 のマイグレーション |
 | `seed/` | サンプルデータ（【サンプル】12 件）の投入と、`photos/` の JPEG（`make-photos.mjs` で作り直せる。`<名前>-s.jpg` は一覧用の小さな版で、`small.ts` が `sips` で作る） |
 | テスト | `src/shared/`・`src/client/lib/`・`src/worker/domain/` の純粋な関数は、実装ファイルの末尾に `if (import.meta.vitest)` で書く。それ以外は隣の `<実装ファイル名>.test.ts`。サーバー側で共有する道具だけ `src/worker/testing/`（決まりは [CLAUDE.md](CLAUDE.md)） |
-| `scripts/` | `data.ts`（置き場の準備・移行・backup / restore / reset） |
+| `scripts/` | `data.ts`（置き場の準備・移行・backup / restore / reset。判断と手順は `data-core.ts`） |
 
 `worker-configuration.d.ts` は `pnpm types` で生成した型。`wrangler.jsonc` を変えたら再生成する。
 
@@ -94,11 +96,16 @@ Vite の Local Explorer（D1 の中身を丸ごと返す機能）は `vite.confi
 できた場所も残り、質問との結び付きだけ外れる）。サンプルの写真は `seed/photos/` にコミット済みで、seed に Chrome は要らない。
 画像を作り直したいときだけ `node seed/make-photos.mjs`（Mac の Google Chrome と `sips` を使う）。小さな版だけなら `node seed/small.ts`。
 
-## AI でタグ付けする
+## AI とつなぐ
 
-`.mcp.json` が `http://localhost:5173/mcp` を指しているので、`mise run dev` を動かしたまま、このフォルダで
-Claude Code を開けば `osusume-cho` の 4 つのツールが使える。AI は店名・座標・エリア・住所・リンク・タグしか
-変えられない（一言、理由、公開範囲、写真は触れず、削除もできない）。
+1. アプリの設定の「AIとつなぐ」でキーを作る。画面に、つなぎ方（Claude のアプリ・Web、Claude Code、コーディングエージェント向けの文）が出る。キーが出るのはこのときだけ。
+2. AI に「渋谷でカフェを3つ探して、おすすめ帳に入れて」のように頼む。
+
+AI が足すのは「行きたい」（自分だけ）。登録ずみの場所を直せるのは、そのキーに許可したときだけで、一言・理由・公開範囲・写真は変えられず、削除もできない。
+
+このフォルダの `.mcp.json` を使うときは、キーを環境変数 `OSUSUME_MCP_KEY` に入れて Claude Code を開く（キーはファイルに書かない）。`http://localhost:5173/mcp` は、この Mac で動く AI だけが使える。
+
+プロジェクトを一時の場所（`/tmp` など）に写して動かすときは、`OSUSUME_DATA_DIR` を別の場所にする。本物のデータを指していると、何も開かずに止まる。
 
 ## 外へ出る通信
 
@@ -117,6 +124,6 @@ Google ログインを使うには、[Google Cloud](https://console.cloud.google
 `GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET` に書き、開発サーバーを起動し直す。Mac の `http://localhost:5173` で開いたときだけボタンが出る
 （Google が LAN のアドレスに戻れないため）。ID でログインしたまま設定の「Googleアカウントをつなぐ」を押すと、同じ帳面に Google でも入れる。
 
-`APP_ENV` が `local` でも `production` でもなければ、`/api/*` はすべて 403 を返す。`/mcp` は `local` だけ。自分用の API と `/mcp` は、`Origin` がこのサーバーと違うリクエストも断る（ほかのサイトのページから叩かせない）。
+`APP_ENV` が `local` でも `production` でもなければ、`/api/*` はすべて 403 を返す。`/mcp` は個人のキーで通す。自分用の API と `/mcp` は、`Origin` がこのサーバーと違うリクエストも断る（ほかのサイトのページから叩かせない）。
 この値は `.dev.vars`（git 管理外。`.dev.vars.example` からコピーされる）だけに置き、
 `wrangler.jsonc` には書かない。うっかりデプロイしても、何も公開されないようにするため。
