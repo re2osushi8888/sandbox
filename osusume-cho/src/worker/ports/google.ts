@@ -1,5 +1,8 @@
+import type { DeadLink } from "../domain/errors";
 import type { GoogleProfile } from "../domain/google";
 import type { UserId } from "../domain/ids";
+import type { Admission } from "../domain/invitation";
+import type { Result } from "../domain/result";
 import type { Timestamp } from "../domain/time";
 
 export interface GoogleAccountsPort {
@@ -7,8 +10,8 @@ export interface GoogleAccountsPort {
   readonly find: (profile: GoogleProfile) => Promise<UserId | null>;
   /** 人がまだ無ければ作ってからつなぐ。空の名前だけ、Google の名前で埋める */
   readonly link: (id: UserId, profile: GoogleProfile, now: Timestamp) => Promise<"linked" | "already_linked">;
-  /** 同時に2回来ても1人だけ作る。返すのは、実際にその Google アカウントを持つ人 */
-  readonly add: (id: UserId, profile: GoogleProfile, now: Timestamp) => Promise<UserId>;
+  /** 同時に2回来ても1人だけ作る。返すのは、実際にその Google アカウントを持つ人。招待があれば一緒に使い、作れなければ減らさない */
+  readonly add: (admission: Admission, id: UserId, profile: GoogleProfile, now: Timestamp) => Promise<Result<UserId, DeadLink>>;
 }
 
 /** ログインを始めたブラウザの Cookie に持たせ、戻ってきたときに照らし合わせる値 */

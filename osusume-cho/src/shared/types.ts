@@ -23,6 +23,8 @@ export interface FriendPlace {
   photoIds: string[];
   /** https の Google マップへのリンク。必ず入る */
   mapsUrl: string;
+  /** まだ行っていない場所。付くのはリストのリンク（/l/:token）だけで、友達の帳面には「行きたい」自体が出ない */
+  want?: true;
 }
 
 /** 「東京のお店」のようなリスト。placeIds の順に 1, 2, 3… と並ぶ。友達向けでは、友達に見える場所だけが入る */
@@ -69,6 +71,8 @@ export type OwnerPlace = FriendPlace &
     /** 教えてくれた人。友達には返さない */
     sourceName: string | null;
     createdAt: string;
+    /** AI が登録して、まだ直しても確認もしていない。name はキーの名前、batch は1回の呼び出し */
+    ai?: { name: string; batch: string };
   };
 
 export interface OwnerPlacesResponse {
@@ -125,6 +129,68 @@ export interface FriendsResponse {
   friends: FriendLink[];
 }
 
+/** リスト1つのリンク（1つのリストに1本）。開く先は /l/:token。ログインしていなくても、そのリストだけが見える */
+export interface ListLink {
+  listId: string;
+  token: string;
+  createdAt: string;
+}
+export interface ListLinksResponse {
+  links: ListLink[];
+}
+
+/** リストのリンクを開いた人自身の状態。userId はログインしていなければ null。own は自分のリスト（保存できない） */
+export interface ViewerResponse {
+  userId: string | null;
+  own: boolean;
+  saved: boolean;
+}
+
+/** 保存したリストの一覧の1件。live が null は、送った人が止めた（消した） */
+export interface SavedListSummary {
+  listId: string;
+  /** 自分のメモの数 */
+  memos: number;
+  live: { name: string; ownerName: string; places: number; photoIds: string[] } | null;
+}
+export interface SavedListsResponse {
+  lists: SavedListSummary[];
+}
+export interface PlaceMemo {
+  placeId: string;
+  /** メモを書いたときの場所の名前 */
+  name: string;
+  memo: string;
+}
+export interface SavedListResponse {
+  /** いま見えるもの。止められていれば null（送った人のものは何も返さない） */
+  book: BookResponse | null;
+  /** リスト全体の自分のメモ */
+  memo: string;
+  placeMemos: PlaceMemo[];
+  copiedIds: string[];
+}
+
+/** 受け取った帳面の1人分（「友達」タブ）。中身は、いま友達に見えているものだけ */
+export interface ReceivedBook {
+  /** 受け取ったリンクの id */
+  id: string;
+  /** リンクを作った人の名前。付けていなければ空 */
+  name: string;
+  /** 見える場所の数 */
+  places: number;
+  /** 最後に開いたあとに増えた数 */
+  added: number;
+  /** 一覧に出す写真（3枚まで） */
+  photoIds: string[];
+}
+export interface ReceivedBooksResponse {
+  books: ReceivedBook[];
+}
+export interface ReceivedLinkResponse {
+  token: string;
+}
+
 /** 教えてリンク（質問ごとに1本）。開く先は /q/:token */
 export interface Question {
   id: string;
@@ -167,6 +233,25 @@ export interface Me {
   linked: boolean;
 }
 
+/** 登録の招待（1本で1人）。持ち主だけが見る */
+export interface Invitation {
+  id: string;
+  /** だれに送るかのメモ。空でもよい */
+  name: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt: string | null;
+}
+export interface InvitationsResponse {
+  invitations: Invitation[];
+}
+/** 作ったときの1回だけ、トークンが付く。開く先は /join/:token */
+export interface NewInvitation extends Invitation {
+  token: string;
+}
+/** /join/:token を開いた人に見せるもの。from は招待した人の名前（空のこともある） */
+export type JoinResponse = { loggedIn: true } | { loggedIn: false; from: string };
+
 /** いま開いているアドレスで使えるログイン方法。ID とパスワードはいつも使える */
 export interface AuthOptions {
   google: boolean;
@@ -174,4 +259,43 @@ export interface AuthOptions {
   signup: boolean;
   /** 登録すると、いま Mac にある帳面がその人のものになるか */
   claims: boolean;
+  /** 開発サーバーで、テスト用のログインを使えるときだけ付く */
+  testLogin?: boolean;
+}
+
+/** AI をつなぐキー。キーそのものは、作った直後の1回だけ返す */
+export interface ApiKey {
+  id: string;
+  name: string;
+  /** 登録ずみの場所を直してよいか */
+  canEdit: boolean;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+/** 写真をあと何枚足せるか */
+export interface PhotoUsageResponse {
+  left: number;
+  /** 残りが少ないので知らせる */
+  warn: boolean;
+  /** 全員の分を合わせた容量がいっぱい */
+  storageFull: boolean;
+}
+
+export interface ApiKeysResponse {
+  keys: ApiKey[];
+}
+export interface NewApiKey extends ApiKey {
+  token: string;
+}
+
+export interface AiListEntry {
+  listId: string;
+  placeId: string;
+  /** キーの名前 */
+  by: string;
+}
+/** AI がリストに入れたもの。waiting は友達に見えるので確認待ち、added は入れてまだ持ち主が直していないもの */
+export interface AiEntriesResponse {
+  waiting: AiListEntry[];
+  added: AiListEntry[];
 }

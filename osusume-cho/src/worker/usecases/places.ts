@@ -47,3 +47,11 @@ export const removePlace =
     await photoStorage.remove(photos.flatMap(keysOf));
     return ok(null);
   };
+
+export const undoBatch =
+  ({ places, photoStorage }: { places: Pick<PlacesPort, "removeBatch">; photoStorage: Pick<PhotoStoragePort, "remove"> }) =>
+  async (owner: UserId, batch: string): Promise<number> => {
+    const { removed, photos } = await places.removeBatch(owner, batch);
+    await photoStorage.remove(photos.flatMap(keysOf));
+    return removed;
+  };

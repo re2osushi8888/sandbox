@@ -1,13 +1,10 @@
 import type { SessionToken, UserId } from "../domain/ids";
 import type { Timestamp } from "../domain/time";
 import type { SessionsPort } from "../ports/login";
+import { tokenHash } from "./tokenHash";
 
-/** 保存するのはハッシュだけ（DB を見られても、なりすませない）。null は、どの行とも合わない "" */
-async function hashOf(token: SessionToken | null): Promise<string> {
-  if (!token) return "";
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
+/** null は、どの行とも合わない "" */
+const hashOf = async (token: SessionToken | null): Promise<string> => (token ? tokenHash(token) : "");
 
 export const d1Sessions = (db: D1Database): SessionsPort => ({
   start: async ({ token, userId, expiresAt }, { replacing, now }) => {

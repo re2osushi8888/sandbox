@@ -22,7 +22,7 @@ const newPlaceFields = {
   reason,
   sourceName,
   visitedMonth,
-  tags: fieldsOf({ genre: tagList("ジャンル"), scene: tagList("シーン") }, "タグ"),
+  tags: fieldsOf({ genre: tagList("ジャンル"), scene: tagList("シーン") }, "ラベル"),
 };
 export const placeFields = { ...newPlaceFields, visibility: oneOf("公開範囲", ["private", "friends"]) };
 
@@ -99,5 +99,6 @@ export function toOwnerPlace(place: Place): OwnerPlace {
     photoIds: [...place.photoIds],
     mapsUrl: mapsUrlOf(place),
     createdAt: place.createdAt,
+    ...(place.ai ? { ai: place.ai } : {}),
   };
 }

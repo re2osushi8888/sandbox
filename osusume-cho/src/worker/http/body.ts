@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import type { InputError } from "../domain/errors";
+import type { FieldLabel, InputError } from "../domain/errors";
 import { err, ok, type Result } from "../domain/result";
 import type { ParsedBy, Parser } from "../domain/values";
 import type { RequestError } from "./failure";
@@ -56,7 +56,7 @@ type FieldsOf<Parsers> = { readonly [Key in keyof Parsers]?: ParsedBy<Parsers[Ke
 
 /** 書かれた項目だけを確かめて返す。知らない項目は断る。無くてはならない項目は、呼んだ側が確かめる */
 export const fieldsOf =
-  <Parsers extends Record<string, Parser<unknown, unknown>>>(parsers: Parsers, label = "リクエスト"): Parser<FieldsOf<Parsers>, InputError | ErrorOf<Parsers[keyof Parsers]>> =>
+  <Parsers extends Record<string, Parser<unknown, unknown>>>(parsers: Parsers, label: FieldLabel = "リクエスト"): Parser<FieldsOf<Parsers>, InputError | ErrorOf<Parsers[keyof Parsers]>> =>
   (input) => {
     if (typeof input !== "object" || input === null || Array.isArray(input)) return err({ kind: "bad_shape", label });
     const out: Record<string, unknown> = {};

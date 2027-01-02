@@ -12,6 +12,10 @@ type Hidden = "reason" | "sourceName" | "wentAt" | "createdAt";
  */
 export type SharedPlace = Omit<WentShared, Hidden> & { readonly [Key in Hidden]?: never };
 
+/** リストのリンクでだけ見える「行きたい」。理由と「教えてくれた人」は持てない（ほかの友達のことや言葉が入る） */
+export type ListedWant = Omit<Want, Hidden> & { readonly [Key in Hidden]?: never };
+export type ListedPlace = SharedPlace | ListedWant;
+
 /** 友達に見える場所だけが入ったリスト。1つも無いリストは、あることも知らせないので、型として書けない */
 export interface SharedList extends PlaceList {
   readonly placeIds: readonly [PlaceId, ...PlaceId[]];
@@ -25,11 +29,19 @@ export interface SharedBook {
   readonly lists: readonly SharedList[];
 }
 
+/** リスト1つのリンク（/l/:token）から見えるもの。帳面のほかの中身は持てない */
+export interface SharedListBook {
+  readonly ownerName: string;
+  readonly list: SharedList;
+  /** リストの順。友達の帳面と違って、「行きたい」も入る */
+  readonly places: readonly ListedPlace[];
+}
+
 /**
  * 友達の場所を、見た人の「行きたい」にする。写すのは、友達の画面で見えているものだけ（住所は県と市まで。写真は写さない）。
  * 持ち主の一言は「友達がくれた言葉」なので、note ではなく reason に入れる
  */
-export function wantFromShared(place: SharedPlace, ownerName: string, id: PlaceId, now: Timestamp): Want {
+export function wantFromShared(place: ListedPlace, ownerName: string, id: PlaceId, now: Timestamp): Want {
   const { pref, city } = regionOf(place.address);
   return {
     id,
@@ -78,6 +90,10 @@ if (import.meta.vitest) {
     expectTypeOf<Omit<WentShared, Hidden>>().toExtend<SharedPlace>();
     expectTypeOf<Omit<WentShared, Exclude<Hidden, "reason">>>().not.toExtend<SharedPlace>();
     expectTypeOf<PlaceList>().not.toExtend<SharedList>();
+    // リストのリンクの「行きたい」も、理由と「教えてくれた人」は持てない
+    expectTypeOf<Want>().not.toExtend<ListedWant>();
+    expectTypeOf<Omit<Want, Hidden>>().toExtend<ListedWant>();
+    expectTypeOf<Omit<Want, Exclude<Hidden, "sourceName">>>().not.toExtend<ListedWant>();
   });
 
   it("does not count a list without places as shared", () => {

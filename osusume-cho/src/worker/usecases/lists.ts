@@ -1,4 +1,4 @@
-import { found, type ListError, type NotFound } from "../domain/errors";
+import { found, type NotFound } from "../domain/errors";
 import { ListId, type PlaceId, type UserId } from "../domain/ids";
 import type { ListChange, NewList, PlaceList } from "../domain/list";
 import { err, ok, type Result } from "../domain/result";
@@ -27,10 +27,9 @@ export const changeList =
 /** 1つの場所を入れるリストを選び直し、リスト全部を返す */
 export const chooseLists =
   ({ places, lists }: { places: Pick<PlacesPort, "find">; lists: Pick<ListsPort, "choose" | "list"> }) =>
-  async (owner: UserId, id: PlaceId, listIds: readonly ListId[]): Promise<Result<PlaceList[], NotFound<"place"> | ListError>> => {
+  async (owner: UserId, id: PlaceId, listIds: readonly ListId[]): Promise<Result<PlaceList[], NotFound<"place">>> => {
     const place = await places.find(owner, id);
     if (!place) return err({ kind: "not_found", what: "place" });
-    if (place.status === "want") return err({ kind: "want_cannot_be_listed" });
     await lists.choose(owner, place, listIds);
     return ok(await lists.list(owner));
   };

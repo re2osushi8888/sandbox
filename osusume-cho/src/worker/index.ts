@@ -1,9 +1,10 @@
 import { Hono } from "hono";
 import type { AppEnv } from "./http/env";
 import { failed } from "./http/failure";
-import { knownEnvOnly, localOnly, sameOriginOnly } from "./http/guard";
+import { knownEnvOnly, sameOriginOnly } from "./http/guard";
 import { spaced } from "./io/spaced";
 import type { Fetcher } from "./ports/system";
+import { wireApiKeys } from "./wiring/apiKeys";
 import { wireBook } from "./wiring/book";
 import { wireLogin } from "./wiring/login";
 import type { Outside } from "./wiring/outside";
@@ -19,7 +20,7 @@ export function wire(outside: Outside) {
   const search = wireSearch(outside);
 
   app.use("/api/*", knownEnvOnly);
-  app.use("/mcp", localOnly);
+  app.use("/mcp", knownEnvOnly);
   // 自分用の API と MCP は、ほかのサイトのページから叩かせない
   app.use("/api/auth/*", sameOriginOnly);
   app.use("/api/owner/*", sameOriginOnly);
@@ -27,6 +28,7 @@ export function wire(outside: Outside) {
   // 自分用の API と「友達からの見え方」は、ログインしている人だけ
   for (const path of ["/api/owner/*", "/api/book", "/api/photos/*"]) app.use(path, login.requireUser);
 
+  app.route("/", wireApiKeys(outside));
   app.route("/", wirePlaces(outside));
   app.route("/", wireBook(outside));
   app.route("/", wirePhotos(outside));
@@ -38,7 +40,7 @@ export function wire(outside: Outside) {
   app.notFound((c) => failed(c, { kind: "dead_link" }));
   app.onError((error, c) => {
     console.error(error);
-    return c.json({ error: "サーバーでエラーが起きました。もう一度試してください" }, 500);
+    return failed(c, { kind: "server_error" });
   });
   return app;
 }

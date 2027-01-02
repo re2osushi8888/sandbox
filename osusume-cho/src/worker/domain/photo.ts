@@ -1,4 +1,4 @@
-import type { JpegError, TooManyPhotos } from "./errors";
+import type { JpegError, PhotoLimitError, TooManyPhotos } from "./errors";
 import type { Brand, PhotoId, PlaceId } from "./ids";
 import { err, ok, type Result } from "./result";
 
@@ -19,7 +19,41 @@ export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 export const MAX_SMALL_BYTES = 300 * 1024;
 export const MAX_PHOTOS_PER_PLACE = 10;
 
-export const roomFor = (count: number): Result<null, TooManyPhotos> => (count < MAX_PHOTOS_PER_PLACE ? ok(null) : err({ kind: "too_many_photos" }));
+
+// お金をかけないための上限（docs/policy.md）。R2 は 10GB を超えると課金され、支払いの上限は設定できない
+export const MAX_PHOTOS_PER_USER = 500;
+/** 全員の分の合計。元の写真と小さな版の両方 */
+export const MAX_STORED_BYTES = 9_000_000_000;
+/** 残りがこの枚数以下になったら、画面で知らせる */
+export const PHOTOS_LEFT_WARNING = 50;
+/** 大きさをまだ調べていない写真は、これだけあるとして数える */
+export const UNSIZED_BYTES = MAX_PHOTO_BYTES + MAX_SMALL_BYTES;
+
+export interface PhotoLimits {
+  readonly perUser: number;
+  readonly storedBytes: number;
+}
+export const PHOTO_LIMITS: PhotoLimits = { perUser: MAX_PHOTOS_PER_USER, storedBytes: MAX_STORED_BYTES };
+
+/** mine はその人の枚数、stored は全員の分の合計バイト */
+export interface PhotoUsage {
+  readonly mine: number;
+  readonly stored: number;
+}
+
+/** もう1枚足せるか。inPlace はその場所の枚数 */
+export function roomFor(inPlace: number, { mine, stored }: PhotoUsage, limits: PhotoLimits): Result<null, TooManyPhotos | PhotoLimitError> {
+  if (inPlace >= MAX_PHOTOS_PER_PLACE) return err({ kind: "too_many_photos" });
+  if (mine >= limits.perUser) return err({ kind: "photo_limit", max: limits.perUser });
+  return stored < limits.storedBytes ? ok(null) : err({ kind: "storage_full" });
+}
+
+/** 画面に出す残り。left は、その人があと何枚足せるか */
+export const usageView = ({ mine, stored }: PhotoUsage, limits: PhotoLimits) => ({
+  left: Math.max(0, limits.perUser - mine),
+  warn: limits.perUser - mine <= PHOTOS_LEFT_WARNING,
+  storageFull: stored >= limits.storedBytes,
+});
 
 export const keyOf = (placeId: PlaceId, id: PhotoId) => `photos/${placeId}/${id}.jpg` as PhotoKey;
 /** 小さな版のキーは元のキーから決める。送り直しは同じキーへの上書きになり、使われないオブジェクトが残らない */
@@ -137,9 +171,24 @@ if (import.meta.vitest) {
     expect(kindOf(jpeg(...app1(ascii("Exif\0\0MM"))))).toBe("unreadable_jpeg");
   });
 
-  it("keeps ten photos per place, and names the small version after the photo", () => {
-    expect(roomFor(9)).toEqual({ ok: true, value: null });
-    expect(roomFor(10)).toEqual({ ok: false, error: { kind: "too_many_photos" } });
+  it("keeps 10 photos per place, 500 per person and 9 GB in total", () => {
+    const room = (inPlace: number, mine: number, stored: number) => {
+      const r = roomFor(inPlace, { mine, stored }, PHOTO_LIMITS);
+      return r.ok ? null : r.error.kind;
+    };
+    expect(room(9, 499, 8_999_999_999)).toBeNull();
+    expect(room(10, 0, 0)).toBe("too_many_photos");
+    expect(room(0, 500, 0)).toBe("photo_limit");
+    expect(room(0, 0, 9_000_000_000)).toBe("storage_full");
+  });
+
+  it("warns when 50 or fewer photos are left", () => {
+    expect(usageView({ mine: 449, stored: 0 }, PHOTO_LIMITS)).toEqual({ left: 51, warn: false, storageFull: false });
+    expect(usageView({ mine: 450, stored: 0 }, PHOTO_LIMITS)).toEqual({ left: 50, warn: true, storageFull: false });
+    expect(usageView({ mine: 501, stored: 9_000_000_000 }, PHOTO_LIMITS)).toEqual({ left: 0, warn: true, storageFull: true });
+  });
+
+  it("names the small version after the photo", () => {
     expect(smallKeyOf("photos/p/a.jpg" as PhotoKey)).toBe("photos/p/a-s.jpg");
     expect(smallKeyOf("test/a" as PhotoKey)).toBe("test/a-s.jpg");
   });

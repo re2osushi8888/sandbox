@@ -1,6 +1,7 @@
 import type { UserId } from "../domain/ids";
 import type { Credential, LoginId, PasswordHash } from "../domain/password";
-import type { CredentialsPort, LoginAttemptsPort, RegisterOutcome } from "../ports/password";
+import type { AttachOutcome, CredentialsPort, LoginAttemptsPort } from "../ports/password";
+import { isDeadInvitation, spendInvitation } from "./d1Invitations";
 
 interface CredentialRow {
   user_id: UserId;
@@ -10,7 +11,7 @@ interface CredentialRow {
 const toCredential = (row: CredentialRow): Credential => ({ userId: row.user_id, loginId: row.login_id, hash: row.hash });
 
 /** 先に探しても、同時に来た登録とぶつかる。入れてみて、どの列が重なったかで見分ける */
-async function outcomeOf(write: Promise<unknown>): Promise<RegisterOutcome> {
+async function outcomeOf(write: Promise<unknown>): Promise<AttachOutcome> {
   try {
     await write;
     return "registered";
@@ -34,8 +35,16 @@ export const d1Credentials = (db: D1Database): CredentialsPort => {
       const row = await db.prepare("SELECT user_id, login_id, hash FROM passwords WHERE user_id = ?").bind(id).first<CredentialRow>();
       return row && toCredential(row);
     },
-    register: (credential, now) =>
-      outcomeOf(db.batch([db.prepare("INSERT OR IGNORE INTO users (id, created_at) VALUES (?, ?)").bind(credential.userId, now), insert(credential)])),
+    register: async ({ invitation }, credential, now) => {
+      const spend = invitation === null ? [] : [await spendInvitation(db, invitation, now)];
+      const person = db.prepare("INSERT OR IGNORE INTO users (id, created_at) VALUES (?, ?)").bind(credential.userId, now);
+      try {
+        return await outcomeOf(db.batch([...spend, person, insert(credential)]));
+      } catch (error) {
+        if (isDeadInvitation(error)) return "dead_link";
+        throw error;
+      }
+    },
     attach: (credential) => outcomeOf(insert(credential).run()),
     changeHash: async (id, hash) => {
       await db.prepare("UPDATE passwords SET hash = ? WHERE user_id = ?").bind(hash, id).run();

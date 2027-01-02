@@ -80,7 +80,7 @@ describe("ほかの人の帳面", () => {
     expect(list.placeIds).toEqual(["theirs"]);
     await send(call, "PUT", "/api/owner/places/mine/lists", { listIds: [list.id] });
     expect(await count("list_places")).toBe(1);
-    await expect(env.DB.prepare("INSERT INTO list_places VALUES (?, 'mine', 9)").bind(list.id).run()).rejects.toThrow(/different users/);
+    await expect(env.DB.prepare("INSERT INTO list_places (list_id, place_id, position) VALUES (?, 'mine', 9)").bind(list.id).run()).rejects.toThrow(/different users/);
   });
 
   it("answers go to the person who asked, and a friend link shows only its owner's places and photos", async () => {
@@ -119,11 +119,11 @@ describe("ログアウト・設定", () => {
     expect(await count("sessions WHERE token_hash = 'another-device'")).toBe(1);
   });
 
-  it("is closed to other sites, and MCP stays on this Mac", async () => {
+  it("is closed to other sites, and MCP takes no login", async () => {
     const evil = { Origin: "https://evil.example" };
     expect((await send(anyone, "POST", "/api/auth/password/login", { id: "hana", password: "password1" }, evil)).status).toBe(403);
     expect((await send(call, "DELETE", "/api/owner/me", undefined, evil)).status).toBe(403);
-    expect((await call("/mcp", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, { appEnv: "production" })).status).toBe(403);
+    expect((await call("/mcp", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, { appEnv: "production" })).status).toBe(401);
   });
 
   it("shows the chosen name to friends", async () => {

@@ -92,12 +92,13 @@ interface FlowOpts {
   https?: boolean;
   appEnv?: string;
   base?: string;
+  invite?: string;
 }
 
 /** Google ログインの一連（始める → 戻ってくる）。ブラウザの Cookie は actor ごとに持つ */
 async function googleFlow(label: string, actor: string, o: FlowOpts = {}) {
   const common = { google: true, https: o.https, appEnv: o.appEnv, base: o.base };
-  if (!o.skipStart) await r(`${label}: start`, actor, "GET", "/api/auth/google", common);
+  if (!o.skipStart) await r(`${label}: start`, actor, "GET", `/api/auth/google${o.invite === undefined ? "" : `?invite=${o.invite}`}`, common);
   const attempt = h.cookieValue(actor, o.https ? "__Host-osusume_oauth" : "osusume_oauth") ?? "";
   const [state = "", nonce = ""] = attempt.split(".");
   google.next = o.token ?? { status: 200, body: { id_token: idToken(claimsFor(nonce, o.claims)) } };
@@ -137,7 +138,7 @@ it("one long scenario: every route, every message", async () => {
     ["PATCH", "/api/owner/me"], ["DELETE", "/api/owner/me"], ["PATCH", "/api/owner/places/x"], ["DELETE", "/api/owner/places/x"],
     ["GET", "/api/owner/lists"], ["POST", "/api/owner/lists"], ["PATCH", "/api/owner/lists/x"], ["DELETE", "/api/owner/lists/x"],
     ["PUT", "/api/owner/places/x/lists"], ["POST", "/api/owner/places/x/photos"], ["PUT", "/api/owner/photos/x/small"],
-    ["GET", "/api/owner/photos/x"], ["DELETE", "/api/owner/photos/x"], ["GET", "/api/owner/search?q=x"], ["GET", "/api/owner/locate?lat=1&lon=1"],
+    ["GET", "/api/owner/photos/x"], ["GET", "/api/owner/photo-usage"], ["DELETE", "/api/owner/photos/x"], ["GET", "/api/owner/search?q=x"], ["GET", "/api/owner/locate?lat=1&lon=1"],
     ["GET", "/api/owner/friends"], ["POST", "/api/owner/friends"], ["PATCH", "/api/owner/friends/x"],
     ["GET", "/api/owner/questions"], ["POST", "/api/owner/questions"], ["PATCH", "/api/owner/questions/x"],
   ] as const) {
@@ -165,7 +166,7 @@ it("one long scenario: every route, every message", async () => {
   await r("production: auth options (signup closed)", null, "GET", "/api/auth", { appEnv: "production", https: true });
   await r("production: signup refused", null, "POST", "/api/auth/password/signup", { appEnv: "production", https: true, json: { id: "abc", password: "12345678" } });
   await r("production: signup refused before reading the body", null, "POST", "/api/auth/password/signup", { appEnv: "production", https: true, raw: "not json", type: "text/plain" });
-  await r("production: mcp is local only", null, "POST", "/mcp", { appEnv: "production", https: true, json: { jsonrpc: "2.0", id: 1, method: "ping" } });
+  await r("production: mcp without a key", null, "POST", "/mcp", { appEnv: "production", https: true, json: { jsonrpc: "2.0", id: 1, method: "ping" } });
   await r("production: no login", null, "GET", "/api/owner/places", { appEnv: "production", https: true });
   await r("production: unknown question", null, "GET", "/api/q/nothing-here", { appEnv: "production", https: true });
 
@@ -388,7 +389,7 @@ it("one long scenario: every route, every message", async () => {
   await L("list: placeIds not strings", "A", { name: "東京", placeIds: [1] });
   await L("list: too many ids", "A", { name: "東京", placeIds: Array.from({ length: 501 }, (_, i) => `id-${i}`) });
   await L("list: unknown field", "A", { name: "東京", color: "red" });
-  const l1 = (await L("list: create with places (want, unknown, other person's and duplicate ids are dropped)", "A", { name: "東京のお店", placeIds: [p5, p3, p2, "unknown-id", bp1, p3, p4] })).body.id;
+  const l1 = (await L("list: create with places (unknown, other person's and duplicate ids are dropped)", "A", { name: "東京のお店", placeIds: [p5, p3, p2, "unknown-id", bp1, p3, p4] })).body.id;
   const l2 = (await L("list: create empty", "A", { name: "空のリスト" })).body.id;
   const bl1 = (await L("list: bob's list with alice's place id", "B", { name: "ボブのリスト", placeIds: [p3, bp1, bp2] })).body.id;
   await r("lists: alice", "A", "GET", "/api/owner/lists");
@@ -407,14 +408,14 @@ it("one long scenario: every route, every message", async () => {
   await PL("place lists: no listIds", "A", p3, {});
   await PL("place lists: not an array", "A", p3, { listIds: "x" });
   await PL("place lists: unknown place", "A", "no-such-place", { listIds: [] });
-  await PL("place lists: want place is refused", "A", p2, { listIds: [l1] });
+  await PL("place lists: a want place can be listed", "A", p2, { listIds: [l1] });
   await PL("place lists: bob uses alice's place", "B", p3, { listIds: [bl1] });
   await PL("place lists: alice's place into bob's list is ignored", "A", p3, { listIds: [l1, l2, bl1, "nope"] });
   await PL("place lists: remove from all", "A", p4, { listIds: [] });
   await PL("place lists: add p4 back to the end", "A", p4, { listIds: [l1] });
   await r("lists: alice after edits", "A", "GET", "/api/owner/lists");
   // 行きたいに戻すと、リストから外れる
-  await patch("patch: p4 back to want leaves its lists", "A", p4, { status: "want" });
+  await patch("patch: p4 back to want stays in its lists", "A", p4, { status: "want" });
   await r("lists: p4 left them", "A", "GET", "/api/owner/lists");
   await patch("patch: p4 went again", "A", p4, { status: "went" });
   const l3 = (await L("list: another list", "A", { name: "三つ目", placeIds: [p1] })).body.id;
@@ -453,6 +454,7 @@ it("one long scenario: every route, every message", async () => {
   for (let i = 2; i <= 10; i++) await up(`photo: p1 #${i}`, "A", p1, jpegOk(80 + i));
   await up("photo: p1 #11 is over the limit", "A", p1, jpegOk(99));
   await up("photo: limit is checked before the content type", "A", p1, jpegOk(99), "text/plain");
+  await r("photos: usage", "A", "GET", "/api/owner/photo-usage");
   await r("photos: delete one of p1 frees a slot", "A", "DELETE", `/api/owner/photos/${ph6}`);
   await up("photo: p1 accepts one more", "A", p1, jpegOk(98));
 
@@ -673,8 +675,20 @@ it("one long scenario: every route, every message", async () => {
   await loc("locate: cached (rounded to 4 digits)", "?lat=35.66001&lon=139.70001");
   await loc("locate: upstream down gives null, not an error", "?lat=0.00001&lon=1");
 
-  // ===== 13. MCP（Mac の中だけ。ログインなし）
-  const mcp = (label: string, body: unknown, o = {}) => r(label, null, "POST", "/mcp", { json: body, ...o });
+  // ===== 13. MCP（人ごとのキー）
+  await r("keys: none yet", "A", "GET", "/api/owner/keys");
+  await r("keys: no name", "A", "POST", "/api/owner/keys", { json: {} });
+  const key = (await r("keys: issue", "A", "POST", "/api/owner/keys", { json: { name: "Claude" } })).body;
+  const spare = (await r("keys: issue a second", "A", "POST", "/api/owner/keys", { json: { name: "予備" } })).body;
+  await r("keys: bob cannot allow edits on alice's key", "B", "PATCH", `/api/owner/keys/${key.id}`, { json: { canEdit: true } });
+  await r("keys: bob cannot stop alice's key", "B", "DELETE", `/api/owner/keys/${key.id}`);
+  await r("keys: allow edits", "A", "PATCH", `/api/owner/keys/${key.id}`, { json: { canEdit: true } });
+  await r("keys: stop the second", "A", "DELETE", `/api/owner/keys/${spare.id}`);
+  await r("keys: list", "A", "GET", "/api/owner/keys");
+  const auth = { Authorization: `Bearer ${key.token}` };
+  await r("mcp: stopped key", null, "POST", "/mcp", { json: { jsonrpc: "2.0", id: 1, method: "ping" }, headers: { Authorization: `Bearer ${spare.token}` } });
+  await r("mcp: a login cookie is not a key", "A", "POST", "/mcp", { json: { jsonrpc: "2.0", id: 1, method: "ping" } });
+  const mcp = (label: string, body: unknown, o = {}) => r(label, null, "POST", "/mcp", { json: body, headers: auth, ...o });
   const call = (label: string, name: string, args?: unknown, id = 7) => mcp(label, { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
   await mcp("mcp: initialize", { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
   await mcp("mcp: initialize, unknown version", { jsonrpc: "2.0", id: "a", method: "initialize", params: { protocolVersion: "1999-01-01" } });
@@ -691,12 +705,12 @@ it("one long scenario: every route, every message", async () => {
   await mcp("mcp: a string body", "hello");
   await mcp("mcp: null body", null);
   await mcp("mcp: array with a bad member", [null, 5, { jsonrpc: "2.0", id: 1, method: "ping" }]);
-  await r("mcp: broken json", null, "POST", "/mcp", { raw: "{oops", type: "application/json" });
-  await r("mcp: wrong content type", null, "POST", "/mcp", { raw: "{}", type: "text/plain" });
-  await r("mcp: too big", null, "POST", "/mcp", { raw: JSON.stringify({ x: "a".repeat(70_000) }), type: "application/json" });
-  await r("mcp: GET is not allowed", null, "GET", "/mcp");
-  await r("mcp: DELETE is not allowed", null, "DELETE", "/mcp");
-  await r("mcp: PUT is not allowed", null, "PUT", "/mcp");
+  await r("mcp: broken json", null, "POST", "/mcp", { raw: "{oops", type: "application/json", headers: auth });
+  await r("mcp: wrong content type", null, "POST", "/mcp", { raw: "{}", type: "text/plain", headers: auth });
+  await r("mcp: too big", null, "POST", "/mcp", { raw: JSON.stringify({ x: "a".repeat(70_000) }), type: "application/json", headers: auth });
+  await r("mcp: GET is not allowed", null, "GET", "/mcp", { headers: auth });
+  await r("mcp: DELETE is not allowed", null, "DELETE", "/mcp", { headers: auth });
+  await r("mcp: PUT is not allowed", null, "PUT", "/mcp", { headers: auth });
   await call("mcp call: unknown tool", "drop_tables", {});
   await mcp("mcp call: no tool name", { jsonrpc: "2.0", id: 8, method: "tools/call", params: {} });
   await mcp("mcp call: no params", { jsonrpc: "2.0", id: 8, method: "tools/call" });
@@ -728,6 +742,23 @@ it("one long scenario: every route, every message", async () => {
   await call("mcp call: update_place no arguments", "update_place");
   await call("mcp call: list_tags after edits", "list_tags");
   await call("mcp call: list_places untidied after edits", "list_places", { untidiedOnly: true });
+
+  // 1件ずつ別の呼び出しにする（同じ時刻の行は、id の乱数の順に並んで毎回変わるため）
+  for (const name of ["AIの店1", "AIの店2"]) {
+    await r("ai: add a place", null, "POST", "/mcp", { headers: auth, json: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "add_want_places", arguments: { places: [{ name }] } } } });
+  }
+  const aiList = (await r("ai: make a list", "A", "POST", "/api/owner/lists", { json: { name: "AIリスト", placeIds: [] } })).body;
+  await r("ai: share the list", "A", "PUT", `/api/owner/lists/${aiList.id}/link`);
+  const marked = (await r("ai: places carry the mark", "A", "GET", "/api/owner/places")).body.places.filter((p) => p.name.startsWith("AIの店")).sort((a, b) => a.name.localeCompare(b.name));
+  await r("ai: addition to a shared list waits", null, "POST", "/mcp", { headers: auth, json: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "add_to_list", arguments: { listId: aiList.id, placeIds: marked.map((p) => p.id) } } } });
+  await r("ai: entries", "A", "GET", "/api/owner/ai-entries");
+  await r("ai: bob cannot accept", "B", "PUT", `/api/owner/lists/${aiList.id}/proposals/${marked[0]!.id}`);
+  await r("ai: accept", "A", "PUT", `/api/owner/lists/${aiList.id}/proposals/${marked[0]!.id}`);
+  await r("ai: reject", "A", "DELETE", `/api/owner/lists/${aiList.id}/proposals/${marked[1]!.id}`);
+  await r("ai: confirm one", "A", "POST", `/api/owner/places/${marked[1]!.id}/confirm`);
+  const batch = (marked[0] as unknown as { ai: { batch: string } }).ai.batch;
+  await r("ai: confirm a batch", "A", "POST", `/api/owner/ai-batches/${batch}/confirm`);
+  await r("ai: undo a confirmed batch removes nothing", "A", "DELETE", `/api/owner/ai-batches/${batch}`);
 
   // ===== 14. 500 と、時間が経ったあと
   await r("place delete: ok (R2 failure is swallowed)", "A", "DELETE", `/api/owner/places/${p2}`, { photos: brokenBucket("delete") });
@@ -798,7 +829,7 @@ it("one long scenario: every route, every message", async () => {
 
   // ===== 17. 友達の帳面の場所を、自分の「行きたい」に足す（B9 は、退会したあとに登録し直したボブ）。
   // 上の最後の状態と id の番号を変えないよう、応答はその後ろに続ける
-  const before = h.records.length;
+  const beforeCopies = h.records.length;
   const copies = (label: string, actor: string | null, token: string) => r(label, actor, "GET", `/api/b/${token}/copies`);
   const copy = (label: string, actor: string | null, body: unknown, o: Opts = {}) => r(label, actor, "POST", "/api/owner/places/copies", { json: body, ...o });
   await copies("copies: not logged in is a plain 200", null, reissued2.token);
@@ -819,7 +850,158 @@ it("one long scenario: every route, every message", async () => {
   await copy("copy: my own link", "A", { token: reissued2.token, placeId: p3 });
   await copies("copies: after adding", "B9", reissued2.token);
   await r("copy: it is in the viewer's book", "B9", "GET", "/api/owner/places");
-  out.push(h.records.slice(before).join("\n\n"));
+  out.push(h.records.slice(beforeCopies).join("\n\n"));
+
+  // ===== 18. 招待（公開したあとの登録）
+  const beforeInvitations = h.records.length;
+  const PROD = { appEnv: "production", https: true };
+  const INV = "/api/owner/invitations";
+  const invite = async (label: string, name = "") => (await r(label, "A", "POST", INV, { json: { name } })).body;
+  const join = (label: string, token: string, id: string, actor: string | null = null) =>
+    r(label, actor, "POST", `/api/auth/password/signup?invite=${token}`, { ...PROD, json: { id, password: "12345678" } });
+  await r("invitations: no login", null, "GET", INV);
+  await r("invitations: no login, post", null, "POST", INV, { json: { name: "x" } });
+  await r("invitations: a normal person cannot list", "B9", "GET", INV);
+  await r("invitations: a normal person cannot create", "B9", "POST", INV, { json: { name: "x" } });
+  await r("invitations: a normal person cannot cancel", "B9", "DELETE", `${INV}/x`);
+  await r("invitations: none yet", "A", "GET", INV);
+  await r("invitations: no name field", "A", "POST", INV, { json: {} });
+  await r("invitations: memo too long", "A", "POST", INV, { json: { name: "あ".repeat(41) } });
+  await r("invitations: unknown field", "A", "POST", INV, { json: { name: "x", expiresAt: "2099-01-01" } });
+  const inv1 = await invite("invitations: create with a memo", "サキ");
+  const inv2 = await invite("invitations: create without a memo");
+  await r("invitations: list (no token)", "A", "GET", INV);
+  await r("join: a live link", null, "GET", `/api/join/${inv1.token}`, PROD);
+  await r("join: unknown link", null, "GET", "/api/join/nope", PROD);
+  await r("join: already logged in", "A", "GET", `/api/join/${inv1.token}`);
+  await join("join: signup with an unknown link", "nope", "saki");
+  await join("join: signup with an empty link", "", "saki");
+  await join("join: id already used (the link survives)", inv1.token, "alice_01");
+  await join("join: signup", inv1.token, "saki", "S");
+  await r("join: me of the invited person", "S", "GET", "/api/owner/me", PROD);
+  await r("join: the invited person cannot invite", "S", "POST", INV, { ...PROD, json: { name: "x" } });
+  await r("join: a used link", null, "GET", `/api/join/${inv1.token}`, PROD);
+  await join("join: signup with a used link", inv1.token, "taro");
+  await r("invitations: a used one cannot be cancelled", "A", "DELETE", `${INV}/${inv1.id}`);
+  await r("invitations: cancel", "A", "DELETE", `${INV}/${inv2.id}`);
+  await r("invitations: cancel twice", "A", "DELETE", `${INV}/${inv2.id}`);
+  await r("join: a cancelled link", null, "GET", `/api/join/${inv2.token}`, PROD);
+  await join("join: signup with a cancelled link", inv2.token, "taro");
+  const inv3 = await invite("invitations: create for google");
+  await googleFlow("join: google", "I1", { ...PROD, invite: inv3.token, claims: { sub: "sub-invited", name: "招待さん" } });
+  await r("join: me of the invited google person", "I1", "GET", "/api/owner/me", PROD);
+  await googleFlow("join: google with a used link", "I2", { ...PROD, invite: inv3.token, claims: { sub: "sub-late" } });
+  const inv4 = await invite("invitations: create one that expires");
+  vi.setSystemTime(Date.now() + 7 * DAY);
+  await r("join: an expired link", null, "GET", `/api/join/${inv4.token}`, PROD);
+  await join("join: signup with an expired link", inv4.token, "taro");
+  await r("invitations: list (used, expired)", "A", "GET", INV);
+  out.push(h.records.slice(beforeInvitations).join("\n\n"));
+
+  // ===== 19. 受け取った帳面（「友達」タブ）。ここも、前の番号を変えないよう後ろに続ける
+  const beforeReceived = h.records.length;
+  const RCV = "/api/owner/received";
+  await login("received: log in again (alice)", "A", { id: "alice_01", password: PW_A });
+  await login("received: log in the invited person", "S", { id: "saki", password: "12345678" });
+  await r("received: no login", null, "GET", RCV);
+  await r("received: no login, post", null, "POST", RCV, { json: { token: reissued2.token } });
+  await r("received: foreign origin", "S", "POST", RCV, { json: { token: reissued2.token }, headers: { Origin: "https://evil.example" } });
+  await r("received: empty body", "S", "POST", RCV, { json: {} });
+  await r("received: dead link", "S", "POST", RCV, { json: { token: reissued.token } });
+  await r("received: own link is not kept", "A", "POST", RCV, { json: { token: reissued2.token } });
+  await r("received: own list stays empty", "A", "GET", RCV);
+  await r("received: remember", "S", "POST", RCV, { json: { token: reissued2.token } });
+  const got = ((await r("received: list", "S", "GET", RCV)).body as unknown as { books: { id: string; photoIds: string[] }[] }).books;
+  await r("received: link", "S", "GET", `${RCV}/${got[0]!.id}/link`);
+  await r("received: photo", "S", "GET", `${RCV}/${got[0]!.id}/photos/${got[0]!.photoIds[0] ?? ph1}?size=small`);
+  await r("received: hidden or unknown photo", "S", "GET", `${RCV}/${got[0]!.id}/photos/no-such-photo`);
+  await r("received: someone else's id", "A", "GET", `${RCV}/${got[0]!.id}/link`);
+  await r("received: remove", "S", "DELETE", `${RCV}/${got[0]!.id}`);
+  await r("received: removed", "S", "GET", RCV);
+  out.push(h.records.slice(beforeReceived).join("\n\n"));
+
+  // ===== 20. リスト1つのリンク（/l/:token）。ここも後ろに続ける
+  const beforeListLinks = h.records.length;
+  const mine = (await r("list link: alice's lists", "A", "GET", "/api/owner/lists")).body.lists as unknown as { id: string; placeIds: string[] }[];
+  const listId = mine.find((l) => l.placeIds.includes(p3))!.id;
+  const linkPath = `/api/owner/lists/${listId}/link`;
+  await r("list link: no login", null, "PUT", linkPath);
+  await r("list link: foreign origin", "A", "PUT", linkPath, { headers: { Origin: "https://evil.example" } });
+  await r("list link: someone else's list", "S", "PUT", linkPath);
+  await r("list link: unknown list", "A", "PUT", "/api/owner/lists/no-such-list/link");
+  await r("list link: none yet", "A", "GET", "/api/owner/list-links");
+  const made = (await r("list link: make", "A", "PUT", linkPath)).body;
+  await r("list link: again gives the same one", "A", "PUT", linkPath);
+  await r("list link: listed", "A", "GET", "/api/owner/list-links");
+  await r("list link: book without login", null, "GET", `/api/l/${made.token}/book`);
+  await r("list link: book in production", null, "GET", `/api/l/${made.token}/book`, { appEnv: "production", https: true });
+  await r("list link: APP_ENV closed", null, "GET", `/api/l/${made.token}/book`, { appEnv: null });
+  await r("list link: photo of another list", null, "GET", `/api/l/${made.token}/photos/no-such-photo`);
+  const shownPhoto = (await r("list link: book again", null, "GET", `/api/l/${made.token}/book`)).body.places.flatMap((p) => p.photoIds)[0]!;
+  await r("list link: photo", null, "GET", `/api/l/${made.token}/photos/${shownPhoto}`);
+  await r("list link: copies without login", null, "GET", `/api/l/${made.token}/copies`);
+  await r("list link: copies as a friend", "S", "GET", `/api/l/${made.token}/copies`);
+  await copy("list link: copy", "S", { listToken: made.token, placeId: p3 });
+  await copy("list link: copy with both tokens", "S", { listToken: made.token, token: reissued2.token, placeId: p3 });
+  await r("list link: stop by someone else", "S", "DELETE", linkPath);
+  await r("list link: stop", "A", "DELETE", linkPath);
+  await r("list link: stop twice", "A", "DELETE", linkPath);
+  await r("list link: stopped book", null, "GET", `/api/l/${made.token}/book`);
+  await r("list link: stopped photo", null, "GET", `/api/l/${made.token}/photos/${shownPhoto}`);
+  await copy("list link: copy from a stopped link", "S", { listToken: made.token, placeId: p3 });
+  await r("list link: a new one has a new token", "A", "PUT", linkPath);
+  out.push(h.records.slice(beforeListLinks).join("\n\n"));
+
+  // ===== 21. 受け取ったリストの保存と、自分のメモ。ここも後ろに続ける
+  const beforeSaved = h.records.length;
+  const token = (await r("saved: the link to send", "A", "PUT", linkPath)).body.token;
+  const savedPath = `/api/owner/saved/${listId}`;
+  await r("saved: viewer without login", null, "GET", `/api/l/${token}/viewer`);
+  await r("saved: viewer is the sender", "A", "GET", `/api/l/${token}/viewer`);
+  await r("saved: save without login", null, "POST", "/api/owner/saved", { json: { token } });
+  await r("saved: save, foreign origin", "S", "POST", "/api/owner/saved", { json: { token }, headers: { Origin: "https://evil.example" } });
+  await r("saved: save my own list", "A", "POST", "/api/owner/saved", { json: { token } });
+  await r("saved: save a dead link", "S", "POST", "/api/owner/saved", { json: { token: "no-such-token" } });
+  await r("saved: save without a token", "S", "POST", "/api/owner/saved", { json: {} });
+  await r("saved: save", "S", "POST", "/api/owner/saved", { json: { token } });
+  await r("saved: save again", "S", "POST", "/api/owner/saved", { json: { token } });
+  await r("saved: viewer after saving", "S", "GET", `/api/l/${token}/viewer`);
+  await r("saved: list", "S", "GET", "/api/owner/saved");
+  await r("saved: open", "S", "GET", savedPath);
+  await r("saved: open someone else's", "A", "GET", savedPath);
+  await r("saved: photo", "S", "GET", `${savedPath}/photos/${shownPhoto}`);
+  await r("saved: unknown photo", "S", "GET", `${savedPath}/photos/no-such-photo`);
+  await r("saved: list memo", "S", "PUT", `${savedPath}/memo`, { json: { memo: "春に行く" } });
+  await r("saved: place memo", "S", "PUT", `${savedPath}/places/${p3}/memo`, { json: { memo: "窓ぎわ" } });
+  await r("saved: memo on a place that is not there", "S", "PUT", `${savedPath}/places/no-such-place/memo`, { json: { memo: "x" } });
+  await r("saved: memo too long", "S", "PUT", `${savedPath}/memo`, { json: { memo: "あ".repeat(2001) } });
+  await r("saved: memo without the field", "S", "PUT", `${savedPath}/memo`, { json: {} });
+  await copy("saved: copy with my memo", "S", { savedListId: listId, placeId: p3 });
+  await r("saved: sender stops", "A", "DELETE", linkPath);
+  await r("saved: list after stop", "S", "GET", "/api/owner/saved");
+  await r("saved: only memos remain", "S", "GET", savedPath);
+  await r("saved: photo after stop", "S", "GET", `${savedPath}/photos/${shownPhoto}`);
+  await r("saved: writing after stop", "S", "PUT", `${savedPath}/memo`, { json: { memo: "書き足し" } });
+  await r("saved: delete a memo after stop", "S", "PUT", `${savedPath}/places/${p3}/memo`, { json: { memo: "" } });
+  await r("saved: remove", "S", "DELETE", savedPath);
+  await r("saved: remove twice", "S", "DELETE", savedPath);
+  out.push(h.records.slice(beforeSaved).join("\n\n"));
+
+  // ===== 22. リストに付ける招待（URL に入れず X-Invitation で受け取る）。ここも後ろに続ける
+  const beforeHeld = h.records.length;
+  const inv5 = await invite("held invitation: create");
+  const held = { ...PROD, headers: { "X-Invitation": inv5.token } };
+  await r("held invitation: still live", null, "GET", "/api/join", held);
+  await r("held invitation: none given", null, "GET", "/api/join", PROD);
+  await r("held invitation: keep for google", null, "POST", "/api/auth/google/invitation", { ...held, google: true });
+  out.push(h.records.slice(beforeHeld).join("\n\n"));
+
+  // ===== 23. 送られたリンクの画面（最初の返事を入れた HTML）。ここも後ろに続ける
+  const beforePages = h.records.length;
+  const pageList = (await r("page: share a list", "A", "PUT", linkPath)).body;
+  const pageFriend = (await r("page: friend", "A", "POST", "/api/owner/friends", { json: { name: "ページ" } })).body;
+  for (const path of [`/l/${pageList.token}`, `/l/${pageList.token}/`, `/b/${pageFriend.token}`, `/b/${pageFriend.token}/`, "/l/no-such-token", "/b/no-such-token", "/l/no-such-token/more", "/b/no-such-token/more", "/l/", "/b/"]) await r("page: html", null, "GET", path);
+  out.push(h.records.slice(beforePages).join("\n\n"));
 
   expect(h.uncoveredRoutes().missing, "契約に成功例が無い経路").toEqual([]);
   await expect(out.join("\n\n") + "\n").toMatchFileSnapshot("./__snapshots__/contract.snap.txt");

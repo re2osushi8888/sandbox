@@ -21,9 +21,18 @@ export const QuestionId = (raw: string) => raw as QuestionId;
 /** /b/:token */
 export type FriendToken = Brand<string, "FriendToken">;
 export const FriendToken = (raw: string) => raw as FriendToken;
+/** /l/:token */
+export type ListToken = Brand<string, "ListToken">;
+export const ListToken = (raw: string) => raw as ListToken;
 /** /q/:token */
 export type QuestionToken = Brand<string, "QuestionToken">;
 export const QuestionToken = (raw: string) => raw as QuestionToken;
 /** Cookie に入れる値そのもの。保存するのはハッシュだけ（io が変える） */
 export type SessionToken = Brand<string, "SessionToken">;
 export const SessionToken = (raw: string) => raw as SessionToken;
+
+export type InvitationId = Brand<string, "InvitationId">;
+export const InvitationId = (raw: string) => raw as InvitationId;
+/** /join/:token。保存するのはハッシュだけ（io が変える） */
+export type InvitationToken = Brand<string, "InvitationToken">;
+export const InvitationToken = (raw: string) => raw as InvitationToken;

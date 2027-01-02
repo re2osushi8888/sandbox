@@ -14,14 +14,14 @@ const friendBook = async () => {
 };
 
 describe("リスト", () => {
-  it("keeps the given order, and drops duplicates, unknown places and 行きたい", async () => {
+  it("keeps the given order, and drops duplicates and unknown places; 行った and 行きたい mix", async () => {
     await insertPlace({ id: "a" });
     await insertPlace({ id: "b" });
     await insertPlace({ id: "w", status: "want" });
 
     const list = await create(" 東京のお店 ", ["b", "w", "a", "b", "nope"]);
 
-    expect(list).toEqual({ id: expect.any(String), name: "東京のお店", placeIds: ["b", "a"] });
+    expect(list).toEqual({ id: expect.any(String), name: "東京のお店", placeIds: ["b", "w", "a"] });
     expect(await lists()).toEqual([list]);
   });
 
@@ -48,7 +48,7 @@ describe("リスト", () => {
     expect(await status("PATCH", "/lists/nope", { name: "東京" })).toBe(404);
     expect(await status("DELETE", "/lists/nope")).toBe(404);
     expect(await status("PUT", "/places/nope/lists", { listIds: [id] })).toBe(404);
-    expect(await status("PUT", "/places/w/lists", { listIds: [id] })).toBe(400);
+    expect(await status("PUT", "/places/w/lists", { listIds: [id] })).toBe(200);
     expect(await status("PUT", "/places/a/lists", {})).toBe(400);
   });
 
@@ -77,16 +77,30 @@ describe("リスト", () => {
     expect(after).toEqual({ [keep.id]: ["a", "b"], [leave.id]: ["b"], [join.id]: ["b", "c", "a"] });
   });
 
-  it("takes a place out of its lists when it goes back to 行きたい, for good", async () => {
+  it("keeps a place and its number through 行きたい ⇔ 行った", async () => {
     await insertPlace({ id: "a" });
-    const { id } = await create("東京", ["a"]);
-    await send(call, "PATCH", `${O}/places/a`, { status: "want" });
-    await send(call, "PATCH", `${O}/places/a`, { status: "went" });
-    expect(await lists()).toEqual([{ id, name: "東京", placeIds: [] }]);
+    await insertPlace({ id: "b" });
+    const { id } = await create("東京", ["a", "b"]);
+    for (const status of ["want", "went"]) {
+      await send(call, "PATCH", `${O}/places/a`, { status });
+      expect(await lists(), status).toEqual([{ id, name: "東京", placeIds: ["a", "b"] }]);
+    }
   });
 });
 
 describe("友達に見えるリスト", () => {
+  it("never shows a listed 行きたい place in the friend book", async () => {
+    await insertPlace({ id: "open" });
+    await insertPlace({ id: "hidden-want", status: "want" });
+    const mixed = await create("混ぜたリスト", ["hidden-want", "open"]);
+    await create("行きたいだけ", ["hidden-want"]);
+
+    const text = await friendBook();
+
+    expect(JSON.parse(text).lists).toEqual([{ id: mixed.id, name: "混ぜたリスト", placeIds: ["open"] }]);
+    for (const hidden of ["hidden-want", "行きたいだけ"]) expect(text).not.toContain(hidden);
+  });
+
   it("shows only visible places, and never mentions lists without one", async () => {
     await insertPlace({ id: "secret-1", visibility: "private" });
     await insertPlace({ id: "open" });

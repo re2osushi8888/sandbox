@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { SessionToken, UserId } from "../domain/ids";
+import { InvitationToken, SessionToken, UserId } from "../domain/ids";
 import type { Credential, GivenLoginId, GivenPassword, LoginId, NewPassword, PasswordHash } from "../domain/password";
+import { importedName, type Stage } from "../domain/login";
 import { Timestamp } from "../domain/time";
+import { admit } from "./invitations";
 import { changePassword, checkLogin, signUp } from "./password";
 
 const ME = UserId("me");
@@ -26,7 +28,7 @@ function memory(credentials: Credential[] = [{ userId: ME, loginId: HANA, hash: 
     credentials: {
       findByLoginId: async (id: GivenLoginId) => credentials.find(({ loginId }) => loginId === id) ?? null,
       findByUser: async (id: UserId) => credentials.find(({ userId }) => userId === id) ?? null,
-      register: attach,
+      register: async (_: unknown, credential: Credential) => attach(credential),
       attach,
       changeHash: async (id: UserId, hash: PasswordHash) => void credentials.splice(0, credentials.length, ...credentials.map((c) => (c.userId === id ? { ...c, hash } : c))),
     },
@@ -55,12 +57,34 @@ function memory(credentials: Credential[] = [{ userId: ME, loginId: HANA, hash: 
 }
 
 describe("signUp", () => {
-  const register = (claimed: UserId | null) => signUp({ ...memory().io, claimable: async () => claimed, newId: () => "new" });
+  const GOOD = InvitationToken("good");
+  const FIRST = InvitationToken("first");
+  /** 使える招待は、ふつうの GOOD と、持ち主の帳面を開く FIRST だけ */
+  const findLive = async (token: InvitationToken) => (token === GOOD || token === FIRST ? { opens: token === FIRST ? ("owner_book" as const) : ("new_book" as const), from: importedName("") } : null);
+  const register = (claimed: UserId | null, stage: Stage = "local") => {
+    const { io } = memory();
+    const signup = signUp({ ...io, admit: admit({ invitations: { findLive }, stage, now: io.now }), claimable: async (invitation) => (invitation === null ? claimed : null), newId: () => "new" });
+    return (input: Parameters<typeof signup>[0], invitation: InvitationToken | null = null) => signup(input, invitation);
+  };
 
   it("gives the unclaimed book to the person, or else starts a new one", async () => {
     expect(await register(UserId("owner"))({ loginId: "taro" as LoginId, password: chosen("password") })).toEqual({ ok: true, value: "owner" });
     expect(await register(null)({ loginId: "taro" as LoginId, password: chosen("password") })).toEqual({ ok: true, value: "new" });
     expect(await register(null)({ loginId: HANA, password: chosen("password") })).toEqual({ ok: false, error: { kind: "login_id_taken" } });
+  });
+
+  it("needs a live invitation once published, and opens the owner's book only with the first one", async () => {
+    const published = register(null, "production");
+    const input = { loginId: "taro" as LoginId, password: chosen("password") };
+    expect(await published(input)).toEqual({ ok: false, error: { kind: "signup_closed" } });
+    expect(await published(input, InvitationToken("bad"))).toEqual({ ok: false, error: { kind: "dead_link" } });
+    expect(await published(input, GOOD)).toEqual({ ok: true, value: "new" });
+    expect(await register(null, "production")(input, FIRST)).toEqual({ ok: true, value: "owner" });
+  });
+
+  it("says nothing about a taken ID to someone without a live invitation", async () => {
+    const taken = { loginId: HANA, password: chosen("password") };
+    expect(await register(null, "production")(taken, InvitationToken("bad"))).toEqual({ ok: false, error: { kind: "dead_link" } });
   });
 });
 

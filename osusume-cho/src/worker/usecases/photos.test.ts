@@ -16,11 +16,14 @@ const send = (bytes: Uint8Array | null = JPEG): ReadUpload => async () => ok(byt
 const saved: StoredPhoto = { key: "a.jpg" as PhotoKey, smallKey: null, contentType: "image/jpeg" };
 
 /** ME の場所 p が1つ。count は数えた枚数。他の要求が間に割り込んだことは add / setSmall の答えで表す */
-function memory({ count = 0, add = "added", setSmall = "saved", files = [] as string[] }: { count?: number; add?: "added" | "full"; setSmall?: "saved" | "missing"; files?: string[] } = {}) {
+function memory({ count = 0, add = "added", setSmall = "saved", files = [] as string[] }: { count?: number; add?: "added" | "full" | "user_full" | "storage_full"; setSmall?: "saved" | "missing" | "storage_full"; files?: string[] } = {}) {
   const stored = new Map<string, Uint8Array>(files.map((key) => [key, JPEG]));
   const rows: string[] = [];
   const photos: PhotosPort = {
     countIn: async (owner, placeId) => (owner === ME && placeId === PLACE ? count : null),
+    usage: async () => ({ mine: count, stored: 0 }),
+    unsized: async () => [],
+    setSizes: async () => undefined,
     add: async (_owner, _placeId, { key }) => {
       if (add === "added") rows.push(key);
       return add;
@@ -29,7 +32,8 @@ function memory({ count = 0, add = "added", setSmall = "saved", files = [] as st
     setSmall: async () => setSmall,
     remove: async (owner, id) => (owner === ME && id === ID ? saved : null),
   };
-  const photoStorage: Pick<PhotoStoragePort, "put" | "remove"> = {
+  const photoStorage: Pick<PhotoStoragePort, "put" | "size" | "remove"> = {
+    size: async (key) => stored.get(key)?.length ?? null,
     put: async (key, jpeg: CleanJpeg) => void stored.set(key, jpeg),
     remove: async (keys) => keys.forEach((key) => stored.delete(key)),
   };

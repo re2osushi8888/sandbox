@@ -14,6 +14,8 @@ interface Kept extends PlaceDetails {
   /** 表示順 */
   readonly photoIds: readonly PhotoId[];
   readonly createdAt: Timestamp;
+  /** AI が登録して、持ち主がまだ直しても確認もしていない印。name はキーの名前、batch は1回の呼び出し */
+  readonly ai?: { readonly name: string; readonly batch: string };
 }
 export interface Want extends Kept {
   readonly status: "want";
@@ -146,14 +148,14 @@ export const googleLink: Parser<GoogleLink | null> = nullable((value) => {
 
 export const TAG_KINDS = ["genre", "scene"] as const;
 export type TagKind = (typeof TAG_KINDS)[number];
-const tag = text("タグ", 20, { min: 1 });
+const tag = text("ラベル", 20, { min: 1 });
 export type Tag = ParsedBy<typeof tag>;
 export type Tags = { readonly [Kind in TagKind]: readonly Tag[] };
 
 const MAX_TAGS = 10;
 /** 1つの種類のタグ。同じ名前は1つにまとめる */
 export const tagList =
-  (label: string): Parser<readonly Tag[]> =>
+  (label: "ジャンル" | "シーン"): Parser<readonly Tag[]> =>
   (value) => {
     if (!Array.isArray(value)) return err({ kind: "tags_not_list", label });
     const names = new Set<Tag>();

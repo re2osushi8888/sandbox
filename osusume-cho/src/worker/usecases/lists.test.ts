@@ -41,10 +41,11 @@ describe("chooseLists", () => {
     expect(await book().choose(ME, PLACE, [LIST])).toEqual({ ok: true, value: [{ id: "l1", name: "東京", placeIds: ["p1"] }] });
   });
 
-  it("refuses a want, and another person's place, without touching the lists", async () => {
-    const want = book("want");
-    expect(await want.choose(ME, PLACE, [LIST])).toEqual({ ok: false, error: { kind: "want_cannot_be_listed" } });
-    expect(want.saved().placeIds).toEqual([]);
+  it("takes a want too", async () => {
+    expect(await book("want").choose(ME, PLACE, [LIST])).toEqual({ ok: true, value: [{ id: "l1", name: "東京", placeIds: ["p1"] }] });
+  });
+
+  it("refuses another person's place, without touching the lists", async () => {
     const went = book();
     expect(await went.choose(OTHER, PLACE, [LIST])).toEqual({ ok: false, error: { kind: "not_found", what: "place" } });
     expect(went.saved().placeIds).toEqual([]);

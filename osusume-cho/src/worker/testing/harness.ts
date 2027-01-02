@@ -3,6 +3,7 @@
 import { env } from "cloudflare:workers";
 import { vi } from "vitest";
 import { createApp, wire } from "..";
+import { fakeAssets } from "./assets";
 
 /** 偽の時計の起点。Date だけを偽物にして、期限・並び順・日時を毎回同じにする */
 export const BASE_TIME = Date.parse("2030-06-01T00:00:00.000Z");
@@ -132,7 +133,6 @@ export function createHarness(fetcher: typeof fetch, upstream: string[]) {
   async function r(label: string, actor: string | null, method: string, path: string, o: Opts = {}) {
     // 1リクエストごとに1秒進める（並びの同点を避け、日時を毎回同じにする）
     vi.setSystemTime(Date.now() + 1000);
-    await new Promise((resolve) => setTimeout(resolve, 3)); // SQL 側の本物の時計の既定値も同点にしない
     const base = o.base ?? (o.https ? "https://osusume.example" : "http://localhost");
     const headers = new Headers(o.headers);
     let body: BodyInit | undefined;
@@ -150,6 +150,7 @@ export function createHarness(fetcher: typeof fetch, upstream: string[]) {
     counter.reset();
     const bindings: Record<string, unknown> = {
       ...env,
+      ASSETS: fakeAssets,
       DB: countingDb(env.DB, counter),
       PHOTOS: o.photos ?? env.PHOTOS,
       APP_ENV: o.appEnv === null ? undefined : (o.appEnv ?? "local"),
@@ -250,7 +251,7 @@ export function createHarness(fetcher: typeof fetch, upstream: string[]) {
 }
 
 export async function resetAll(): Promise<void> {
-  for (const table of ["login_attempts", "passwords", "sessions", "list_places", "lists", "photos", "place_tags", "places", "friends", "questions", "users", "search_cache"]) {
+  for (const table of ["api_keys", "list_proposals", "saved_lists", "received_links", "invitations", "login_attempts", "passwords", "sessions", "list_places", "lists", "photos", "place_tags", "places", "friends", "questions", "users", "search_cache"]) {
     await env.DB.prepare(`DELETE FROM ${table}`).run();
   }
   let cursor: string | undefined;

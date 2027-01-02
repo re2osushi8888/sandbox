@@ -2,8 +2,9 @@ import { env } from "cloudflare:workers";
 import { beforeEach } from "vitest";
 import { createApp } from "../index";
 import type { Fetcher } from "../ports/system";
+import { fakeAssets } from "./assets";
 
-const TABLES = ["login_attempts", "passwords", "sessions", "lists", "photos", "place_tags", "places", "friends", "questions", "users", "search_cache"];
+const TABLES = ["api_keys", "list_proposals", "saved_lists", "received_links", "invitations", "login_attempts", "passwords", "sessions", "lists", "photos", "place_tags", "places", "friends", "questions", "users", "search_cache"];
 
 /** テストで使う2人。owner がふだんの持ち主で、other はほかの人 */
 const USERS = ["owner", "other"];
@@ -48,6 +49,7 @@ export function makeCall(fetcher: Fetcher = noNetwork, user: string | null = "ow
     return Promise.resolve(
       app.request(path, { ...init, headers }, {
         ...env,
+        ASSETS: fakeAssets,
         DB: env.DB,
         PHOTOS: options.PHOTOS ?? env.PHOTOS,
         // appEnv を undefined にして渡したときは「APP_ENV が無い」状態にする
@@ -125,3 +127,14 @@ export const jpegRequest = (body: BodyInit, headers: Record<string, string> = { 
   headers,
   body,
 });
+
+/** AI のキーを行で直接入れて、その値を返す */
+export async function insertKey(user = "owner", { canEdit = false, id = `key-${user}`, name = "Claude" } = {}) {
+  const token = `osu_test-key-of-${id}-0123456789`;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  await env.DB.prepare("INSERT INTO api_keys (id, user_id, name, hash, can_edit, created_at) VALUES (?, ?, ?, ?, ?, '2026-01-01T00:00:00.000Z')")
+    .bind(id, user, name, hash, canEdit ? 1 : 0)
+    .run();
+  return token;
+}

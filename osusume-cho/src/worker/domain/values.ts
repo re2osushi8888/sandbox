@@ -1,5 +1,5 @@
 import type { Brand } from "./ids";
-import type { InputError } from "./errors";
+import type { FieldLabel, InputError } from "./errors";
 import { err, ok, type Result } from "./result";
 
 // 決まりのある値は、外から入るときに1回だけ確かめて印の付いた型にする。中ではもう確かめない
@@ -11,7 +11,7 @@ export type ParsedBy<P> = P extends (value: unknown) => infer R ? (R extends { o
 export type Text<Label extends string> = Brand<string, Label>;
 
 export const text =
-  <const Label extends string>(label: Label, max: number, { min = 0 }: { min?: number } = {}): Parser<Text<Label>> =>
+  <const Label extends FieldLabel>(label: Label, max: number, { min = 0 }: { min?: number } = {}): Parser<Text<Label>> =>
   (value) => {
     if (typeof value !== "string") return err({ kind: "not_text", label });
     const trimmed = value.trim();
@@ -27,7 +27,7 @@ export const nullable =
     value === null ? ok(null) : parse(value);
 
 /** 空欄は null として扱う（フォームの空欄をそのまま送れるように） */
-export const nullableText = <const Label extends string>(label: Label, max: number): Parser<Text<Label> | null> => {
+export const nullableText = <const Label extends FieldLabel>(label: Label, max: number): Parser<Text<Label> | null> => {
   const parse = text(label, max);
   return (value) => {
     if (value === null) return ok(null);
@@ -37,14 +37,14 @@ export const nullableText = <const Label extends string>(label: Label, max: numb
 };
 
 export const oneOf =
-  <const T extends string>(label: string, choices: readonly T[]): Parser<T> =>
+  <const T extends string>(label: FieldLabel, choices: readonly T[]): Parser<T> =>
   (value) => {
     const found = choices.find((choice) => choice === value);
     return found === undefined ? err({ kind: "not_a_choice", label, choices }) : ok(found);
   };
 
 export const numberIn =
-  <const Label extends string>(label: Label, min: number, max: number): Parser<Brand<number, Label>> =>
+  <const Label extends FieldLabel>(label: Label, min: number, max: number): Parser<Brand<number, Label>> =>
   (value) =>
     typeof value === "number" && Number.isFinite(value) && value >= min && value <= max
       ? ok(value as Brand<number, Label>)

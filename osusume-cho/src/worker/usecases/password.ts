@@ -1,27 +1,35 @@
-import type { InputError, LoginError } from "../domain/errors";
-import { type SessionToken, UserId } from "../domain/ids";
+import type { DeadLink, InputError, LoginError } from "../domain/errors";
+import { type InvitationToken, type SessionToken, UserId } from "../domain/ids";
 import { ATTEMPT_LIMIT, ATTEMPT_WINDOW, type GivenLoginId, type GivenPassword, type LoginId, type NewPassword } from "../domain/password";
 import { err, ok, type Result } from "../domain/result";
 import { shift } from "../domain/time";
 import type { SessionsPort } from "../ports/login";
 import type { CredentialsPort, LoginAttemptsPort, PasswordsPort } from "../ports/password";
 import type { NewId, Now } from "../ports/system";
+import type { Admit } from "./invitations";
 
 type Failed<Kind extends LoginError["kind"]> = { readonly kind: Kind };
 
-/** 登録する人を決める。ログインを付ける前からの帳面があれば、最初に登録した人のものにする */
+/** 登録する人を決める。ローカルでは、ログインを付ける前からの帳面があれば、最初に登録した人のものにする */
 export const signUp =
-  ({ credentials, passwords, claimable, newId, now }: {
+  ({ credentials, passwords, admit, claimable, newId, now }: {
     credentials: Pick<CredentialsPort, "register">;
     passwords: Pick<PasswordsPort, "hash">;
-    claimable: () => Promise<UserId | null>;
+    admit: Admit;
+    claimable: (invitation: InvitationToken | null) => Promise<UserId | null>;
     newId: NewId;
     now: Now;
   }) =>
-  async ({ loginId, password }: { loginId: LoginId; password: NewPassword }): Promise<Result<UserId, Failed<"login_id_taken" | "already_registered">>> => {
+  async (
+    { loginId, password }: { loginId: LoginId; password: NewPassword },
+    invitation: InvitationToken | null,
+  ): Promise<Result<UserId, DeadLink | Failed<"signup_closed" | "login_id_taken" | "already_registered">>> => {
+    // 重い計算の前に断る。招待の無い人に、ID が使われているかも教えない
+    const admission = await admit(invitation);
+    if (!admission.ok) return admission;
     const hash = await passwords.hash(password);
-    const userId = (await claimable()) ?? UserId(newId());
-    const outcome = await credentials.register({ userId, loginId, hash }, now());
+    const userId = admission.value.book ?? (await claimable(invitation)) ?? UserId(newId());
+    const outcome = await credentials.register(admission.value, { userId, loginId, hash }, now());
     return outcome === "registered" ? ok(userId) : err({ kind: outcome });
   };
 

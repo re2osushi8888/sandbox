@@ -37,13 +37,15 @@ interface PlaceRow {
   visited_month: Month | null;
   went_at: Timestamp | null;
   created_at: Timestamp;
+  ai_name: string | null;
+  ai_batch: string | null;
   tags: string;
   photo_ids: string;
 }
 
 const SELECT = `
   SELECT p.id, p.status, p.visibility, p.name, p.note, p.lat, p.lon, p.area, p.address, p.google_url,
-         p.reason, p.source_name, p.visited_month, p.went_at, p.created_at,
+         p.reason, p.source_name, p.visited_month, p.went_at, p.created_at, p.ai_name, p.ai_batch,
          ${TAGS_JSON} AS tags, ${PHOTO_IDS_JSON} AS photo_ids
   FROM places p`;
 
@@ -62,6 +64,7 @@ function toPlace(row: PlaceRow): Place {
     tags: tagsFrom(row.tags),
     photoIds: photoIdsFrom(row.photo_ids),
     createdAt: row.created_at,
+    ...(row.ai_name !== null && row.ai_batch !== null ? { ai: { name: row.ai_name, batch: row.ai_batch } } : {}),
   };
   return row.status === "want"
     ? { ...kept, status: "want", visibility: "private" }
@@ -80,6 +83,9 @@ const COLUMN_OF = {
   visitedMonth: "visited_month",
 } as const satisfies { [Key in Exclude<keyof PlaceDetails, "position" | "tags">]: string };
 const COLUMNS = Object.entries(COLUMN_OF) as [keyof typeof COLUMN_OF, string][];
+
+/** 持ち主が触った場所は、AI の印を外す。where は places の条件 */
+export const CLEAR_AI_MARK = "UPDATE places SET ai_name = NULL, ai_batch = NULL WHERE";
 
 export const d1Places = (db: D1Database): PlacesPort => {
   /** SELECT の形にしてあるのは、入れてよい条件（回答の件数上限、まだ写していないこと）を WHERE で付けて1文で入れるため */
@@ -136,6 +142,16 @@ export const d1Places = (db: D1Database): PlacesPort => {
       await db.batch([insert(owner, place), ...replaceTags(owner, place.id, place.tags)]);
     },
 
+    addByAi: async (owner, place, { keyName, batch, dedupe }) => {
+      const results = await db.batch<{ id: PlaceId }>([
+        insert(owner, place, { where: "WHERE NOT EXISTS (SELECT 1 FROM places WHERE user_id = ? AND ai_dedupe = ?)", values: [owner, dedupe] }),
+        db.prepare("UPDATE places SET ai_name = ?, ai_batch = ?, ai_dedupe = ? WHERE id = ? AND user_id = ?").bind(keyName, batch, dedupe, place.id, owner),
+        ...replaceTags(owner, place.id, place.tags),
+        db.prepare("SELECT id FROM places WHERE user_id = ? AND ai_dedupe = ?").bind(owner, dedupe),
+      ]);
+      return results.at(-1)!.results[0]!.id;
+    },
+
     addAnswer: async ({ id, owner }, place) => {
       const { meta } = await insert(owner, place, { question: id, where: "WHERE (SELECT COUNT(*) FROM places WHERE question_id = ?) < ?", values: [id, ANSWER_LIMIT] }).run();
       return meta.changes > 0 ? "added" : "full";
@@ -167,8 +183,6 @@ export const d1Places = (db: D1Database): PlacesPort => {
       // 状態を書き換える UPDATE は最後。先の文も同じ条件を見るので、条件が外れていれば、どれも何もしない
       const statements = [
         ...replaceTags(owner, id, details.tags ?? {}, move?.from),
-        // リストに入れられるのは「行った」だけ
-        ...(move?.to.status === "want" ? [db.prepare(`DELETE FROM list_places WHERE place_id IN (SELECT id FROM places WHERE ${where})`).bind(...values)] : []),
         ...(set.length ? [db.prepare(`UPDATE places SET ${set.map(([column]) => `${column} = ?`).join(", ")} WHERE ${where}`).bind(...set.map(([, value]) => value), ...values)] : []),
       ];
       if (!statements.length) return "saved";
@@ -184,6 +198,24 @@ export const d1Places = (db: D1Database): PlacesPort => {
       // 写真とタグの行は ON DELETE CASCADE で一緒に消える
       const { meta } = await db.prepare("DELETE FROM places WHERE id = ? AND user_id = ?").bind(id, owner).run();
       return meta.changes > 0 ? results.map(toStoredPhoto) : null;
+    },
+
+    confirm: async (owner, id) => {
+      const { meta } = await db.prepare(`${CLEAR_AI_MARK} id = ? AND user_id = ?`).bind(id, owner).run();
+      return meta.changes > 0 ? "confirmed" : "missing";
+    },
+
+    confirmBatch: async (owner, batch) => {
+      await db.prepare(`${CLEAR_AI_MARK} ai_batch = ? AND user_id = ?`).bind(batch, owner).run();
+    },
+
+    removeBatch: async (owner, batch) => {
+      // 写真を足した場所は印が外れているので、ふつうは空。念のため、消す前に読む
+      const [photos, removed] = await db.batch([
+        db.prepare(`SELECT ${PHOTO_COLUMNS} FROM photos ph JOIN places p ON p.id = ph.place_id WHERE p.ai_batch = ? AND p.user_id = ?`).bind(batch, owner),
+        db.prepare("DELETE FROM places WHERE ai_batch = ? AND user_id = ? RETURNING id").bind(batch, owner),
+      ]);
+      return { removed: removed!.results.length, photos: (photos!.results as PhotoRow[]).map(toStoredPhoto) };
     },
 
     countTags: async (owner) => {

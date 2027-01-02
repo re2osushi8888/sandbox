@@ -11,7 +11,7 @@ export type Stage = "local" | "production";
 /** Mac のローカルで使う帳面の持ち主。ログインを付ける前からのデータは、この人のもの */
 export const LOCAL_BOOK = UserId("owner");
 
-/** 公開したあと誰が登録できるかは、まだ決めていない。決めるまでは、どのログイン方法でも Mac の中だけ */
+/** 招待なしで登録できるか。公開したあとは、どのログイン方法でも招待が要る（usecases/invitations.ts の admit） */
 export const signupOpen = (stage: Stage): boolean => stage === "local";
 
 // ---- 人 ----
@@ -60,7 +60,7 @@ if (import.meta.vitest) {
   const { expect, it } = import.meta.vitest;
   const at = (iso: string) => Timestamp(new Date(iso));
 
-  it("opens sign-up only on this Mac", () => {
+  it("opens sign-up without an invitation only on this Mac", () => {
     expect([signupOpen("local"), signupOpen("production")]).toEqual([true, false]);
   });
 

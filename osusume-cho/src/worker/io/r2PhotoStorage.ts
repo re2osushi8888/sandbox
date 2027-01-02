@@ -8,6 +8,7 @@ export const r2PhotoStorage = (bucket: R2Bucket): PhotoStoragePort => ({
     await bucket.put(key, jpeg, { httpMetadata: { contentType: "image/jpeg" } });
   },
   open: async (key) => (await bucket.get(key))?.body ?? null,
+  size: async (key) => (await bucket.head(key))?.size ?? null,
   remove: async (keys) => {
     for (let i = 0; i < keys.length; i += DELETE_AT_ONCE) {
       const some = keys.slice(i, i + DELETE_AT_ONCE);

@@ -2,7 +2,7 @@ import { type Context, Hono } from "hono";
 import { PhotoId, PlaceId } from "../domain/ids";
 import { err, ok } from "../domain/result";
 import type { PhotoStoragePort, PhotosPort } from "../ports/photos";
-import type { addPhoto, putSmallPhoto, ReadUpload, removePhoto } from "../usecases/photos";
+import type { addPhoto, photoUsage, putSmallPhoto, ReadUpload, removePhoto } from "../usecases/photos";
 import { contentTypeOf, readLimited } from "./body";
 import type { AppEnv } from "./env";
 import { failed } from "./failure";
@@ -14,7 +14,8 @@ const uploadOf =
     contentTypeOf(c) === "image/jpeg" ? ok(await readLimited(c.req.raw, maxBytes)) : err({ kind: "not_jpeg_type" });
 
 /** /api/owner の下の写真 */
-export function photoRoutes({ add, putSmall, find, open, remove }: {
+export function photoRoutes({ usage, add, putSmall, find, open, remove }: {
+  usage: ReturnType<typeof photoUsage>;
   add: ReturnType<typeof addPhoto>;
   putSmall: ReturnType<typeof putSmallPhoto>;
   find: PhotosPort["find"];
@@ -23,6 +24,8 @@ export function photoRoutes({ add, putSmall, find, open, remove }: {
 }) {
   const app = new Hono<AppEnv>();
   const respond = photoResponse({ open });
+
+  app.get("/photo-usage", async (c) => c.json(await usage(c.get("userId"))));
 
   app.post("/places/:id/photos", async (c) => {
     const added = await add(c.get("userId"), PlaceId(c.req.param("id")), uploadOf(c));

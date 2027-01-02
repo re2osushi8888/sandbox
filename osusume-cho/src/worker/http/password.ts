@@ -5,6 +5,7 @@ import type { changePassword, checkLogin, signUp } from "../usecases/password";
 import { fieldsOf, readBody } from "./body";
 import type { AppEnv } from "./env";
 import { failed } from "./failure";
+import { givenInvitation } from "./invitations";
 import { deviceToken, type Enter, type RequireUser } from "./session";
 
 const signupFields = fieldsOf({ id: loginId, password: newPassword });
@@ -43,10 +44,11 @@ export function passwordRoutes({ signupOpen, register, check, change, enter, req
   const app = new Hono<AppEnv>();
 
   app.post("/signup", async (c) => {
-    if (!signupOpen) return failed(c, { kind: "signup_closed" });
+    const invitation = givenInvitation(c);
+    if (!signupOpen && invitation === null) return failed(c, { kind: "signup_closed" });
     const input = await readBody(c, parseSignup);
     if (!input.ok) return failed(c, input.error);
-    const user = await register(input.value);
+    const user = await register(input.value, invitation);
     if (!user.ok) return failed(c, user.error);
     await enter(c, user.value);
     return c.json({ ok: true }, 201);

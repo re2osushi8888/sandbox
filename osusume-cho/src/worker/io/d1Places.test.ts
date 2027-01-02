@@ -30,7 +30,8 @@ it("writes nothing at all when the state is no longer the one that was read", as
   const fresh = (await places.find(OWNER, ID))!;
   expect(await places.update(OWNER, ID, { ...change, move: { from: fresh, to: want } })).toBe("saved");
   expect(await places.find(OWNER, ID)).toMatchObject({ status: "want", tags: { genre: ["カフェ"] } });
-  expect(await inList()).toBe(0);
+  // 「行きたい」に戻しても、リストには残る
+  expect(await inList()).toBe(1);
 });
 
 it("rolls the tag rewrite back when the update of the place fails", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SessionToken, UserId } from "../domain/ids";
+import { InvitationToken, SessionToken, UserId } from "../domain/ids";
 import type { Stage } from "../domain/login";
 import type { PhotoKey } from "../domain/photo";
 import { Timestamp } from "../domain/time";
@@ -10,12 +10,13 @@ const TOKEN = SessionToken("this-device");
 const at = (iso: string) => Timestamp(new Date(iso));
 
 describe("claimableBook", () => {
-  const claim = (stage: Stage, hasLogin: boolean) => claimableBook({ accounts: { hasLogin: async () => hasLogin }, stage })();
+  const claim = (stage: Stage, hasLogin: boolean, invitation: InvitationToken | null = null) => claimableBook({ accounts: { hasLogin: async () => hasLogin }, stage })(invitation);
 
   it("offers the local book only while nobody can log in to it, and never once published", async () => {
     expect(await claim("local", false)).toBe("owner");
     expect(await claim("local", true)).toBeNull();
     expect(await claim("production", false)).toBeNull();
+    expect(await claim("local", false, InvitationToken("invited"))).toBeNull();
   });
 });
 
