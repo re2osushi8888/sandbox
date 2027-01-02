@@ -5,6 +5,8 @@ import { defineConfig } from "vitest/config";
 // 口を偽物にして試すので、Workers も D1 も起こさず Node の上で動かす
 const USECASES = "src/worker/usecases/**/*.test.ts";
 
+const SMOKE = "scripts/**/*.smoke.test.ts";
+
 export default defineConfig(async () => {
   const migrations = await readD1Migrations(path.join(import.meta.dirname, "migrations"));
   return {
@@ -17,7 +19,7 @@ export default defineConfig(async () => {
               wrangler: { configPath: "./wrangler.jsonc" },
               miniflare: {
                 // .dev.vars の有無でテスト結果が変わらないよう、値はここで固定する
-                bindings: { APP_ENV: "local", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", MIGRATIONS: migrations },
+                bindings: { APP_ENV: "local", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", TEST_LOGIN: "", MIGRATIONS: migrations },
               },
             }),
           ],
@@ -29,8 +31,13 @@ export default defineConfig(async () => {
             name: "node",
             environment: "node",
             include: ["owner-gate.test.ts", "data-dir.test.ts", "scripts/**/*.test.ts", "seed/**/*.test.ts", "src/client/**/*.test.ts", "lint/**/*.test.ts", USECASES],
+            exclude: [SMOKE],
             includeSource: ['src/worker/domain/**/*.ts', 'src/shared/**/*.ts', 'src/client/lib/**/*.ts'],
           },
+        },
+        {
+          // 本物の wrangler と sqlite3 を子プロセスで起こす。遅いので、mise run check だけが走らせる
+          test: { name: "smoke", environment: "node", include: [SMOKE], globalSetup: ["./scripts/testing/templates.ts"] },
         },
       ],
     },

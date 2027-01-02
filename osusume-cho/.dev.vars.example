@@ -4,3 +4,5 @@ APP_ENV=local
 # Google ログインを足すとき用（いまは ID とパスワード）。Google Cloud の「OAuth クライアント ID」で作る（手順は README）。空なら Google ログインは出ない
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
+# 開発中だけ。1 にすると、ログイン画面に「テスト用: ユーザー1〜3」のボタンが出て、パスワードなしで入れる（APP_ENV=local の開発サーバーだけ。ビルドした worker には入らない）
+TEST_LOGIN=

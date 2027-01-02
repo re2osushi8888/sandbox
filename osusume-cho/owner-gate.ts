@@ -37,8 +37,14 @@ const same = (a: string, b: string) => {
 
 // 鍵なしで返してよいものを、許す側で列挙する。ここに無い URL（自分用の API、/mcp、Worker のソース、
 // migrations、seed、test、docs、設定ファイルなど）は、鍵が無ければすべて 403
-const OPEN_PREFIXES = ["/b/", "/q/", "/api/b/", "/api/q/", "/@vite/", "/@id/", "/node_modules/", "/src/client/"];
+const OPEN_PREFIXES = ["/b/", "/l/", "/q/", "/api/b/", "/api/l/", "/api/q/", "/@vite/", "/@id/", "/node_modules/", "/src/client/"];
 const OPEN_EXACT = new Set(["/", "/index.html", "/@react-refresh", "/icon.svg", "/apple-touch-icon.png", "/favicon.ico", "/src/shared/region.ts"]);
+
+// AI のキーの形（src/worker/domain/apiKey.ts の KEY_PREFIX）。本物かどうかは worker が確かめ、違えば 401 を返す
+const API_KEY = /^Bearer osu_[A-Za-z0-9_-]{22,}$/;
+
+/** /mcp だけは、キーを付けた要求を worker に渡す。worker は、正しいキーが無ければ何も返さない */
+export const isKeyedMcp = (rawUrl: string, authorization: string | undefined): boolean => rawUrl.split("?")[0] === "/mcp" && API_KEY.test(authorization ?? "");
 
 /** 鍵なしで開けるか。読み方が分かれうる URL（%、バックスラッシュ、//、..）は断る */
 export function isOpenToAnyone(rawUrl: string): boolean {
@@ -63,7 +69,7 @@ export function ownerGate(): Plugin {
     configureServer(server) {
       const key = ownerKey();
       server.middlewares.use((req, res, next) => {
-        if (isTrustedLocal(req.socket.remoteAddress, req.headers)) return next();
+        if (isTrustedLocal(req.socket.remoteAddress, req.headers) || isKeyedMcp(req.url ?? "", req.headers.authorization)) return next();
 
         const rawUrl = req.url ?? "/";
         const given = /^\/\?key=([\w-]+)$/.exec(rawUrl)?.[1];

@@ -55,7 +55,7 @@ exec pnpm exec vite dev --host 0.0.0.0
 '''
 
 [tasks.test]
-description = "テストを実行する（Workers ランタイム上の本物のローカル D1 / R2 と、Node 上の小さなテスト）"
+description = "速いテストを実行する（Workers ランタイム上の本物のローカル D1 / R2 と、Node 上の小さなテスト）。本物の wrangler を起こす smoke テストは mise run check で走る"
 run = "pnpm test"
 
 [tasks.lint]
@@ -67,7 +67,7 @@ description = "型チェック・lint・テストをまとめて実行する。�
 run = [
   "pnpm run typecheck",
   "mise run lint",
-  "mise run test",
+  "pnpm run test:all",
 ]
 
 [tasks.make-small-photos]
@@ -103,6 +103,17 @@ depends = ["prepare"]
 run = """
 pnpm exec wrangler d1 execute DB --local --persist-to "$OSUSUME_DATA_DIR/state" --command "DELETE FROM passwords WHERE user_id = 'owner'; DELETE FROM sessions WHERE user_id = 'owner'; UPDATE users SET google_sub = NULL, email = NULL, picture = NULL WHERE id = 'owner'; DELETE FROM login_attempts"
 """
+
+[tasks.owner-invite]
+description = "公開した帳面に、持ち主が最初に登録するためのリンクを1本作る（1日で切れる）。--remote で公開先の D1 に書く。付けなければ、この Mac の D1 で試す"
+usage = """
+arg "<url>" help="公開した URL（https://…）"
+flag "--remote" help="公開先の D1 に書く（wrangler login が要る）"
+"""
+run = '''
+if [ "${usage_remote:-false}" = "true" ]; then set -- --remote; else set --; fi
+exec node scripts/owner-invite.ts "$usage_url" "$@"
+'''
 
 [tasks.backup]
 description = "ローカルの D1 / R2 を $OSUSUME_DATA_DIR/backups/<日時>/ にコピーする。動いている最中でも、行があって中身が無い状態は写さない（確かめて、だめなら取り直す）"

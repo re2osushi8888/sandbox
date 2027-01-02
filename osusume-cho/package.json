@@ -9,7 +9,8 @@
     "types": "wrangler types --strict-vars=false --env-file .dev.vars.example",
     "typecheck": "wrangler types --check --strict-vars=false --env-file .dev.vars.example && tsc -p tsconfig.json && tsc -p tsconfig.client.json && tsc -p tsconfig.node.json",
     "lint": "oxlint --deny-warnings --report-unused-disable-directives src lint owner-gate.test.ts data-dir.test.ts",
-    "test": "vitest run"
+    "test": "vitest run --project workers --project node",
+    "test:all": "vitest run"
   },
   "dependencies": {
     "@tanstack/query-sync-storage-persister": "5.109.0",

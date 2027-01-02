@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isOpenToAnyone, isTrustedLocal } from "./owner-gate.ts";
+import { isKeyedMcp, isOpenToAnyone, isTrustedLocal } from "./owner-gate.ts";
 
 describe("isTrustedLocal", () => {
   const local = { host: "localhost:5173" };
@@ -34,6 +34,9 @@ describe("isOpenToAnyone", () => {
     "/q/AbC123",
     "/api/b/AbC123/book",
     "/api/b/AbC123/photos/p1",
+    "/l/AbC123",
+    "/api/l/AbC123/book",
+    "/api/l/AbC123/photos/p1",
     "/api/q/AbC123",
     "/api/q/AbC123/answers",
     "/@vite/client",
@@ -49,6 +52,8 @@ describe("isOpenToAnyone", () => {
 
   it.each([
     "/api/owner/places",
+    // テスト用のログインは、鍵の無い人（同じ Wi-Fi のほかの端末）には出さない
+    "/api/auth/test",
     "/api/book",
     "/api/photos/p1",
     "/mcp",
@@ -89,5 +94,16 @@ describe("isOpenToAnyone", () => {
     "/b/%2e%2e/%2e%2e/package.json",
   ])("読み方が分かれうる %s は断る", (url) => {
     expect(isOpenToAnyone(url)).toBe(false);
+  });
+});
+
+describe("isKeyedMcp", () => {
+  const key = "Bearer osu_0123456789abcdefghijklmnop";
+
+  it("lets only /mcp with a key-shaped header through to the worker", () => {
+    expect(isKeyedMcp("/mcp", key)).toBe(true);
+    expect(isKeyedMcp("/mcp?x=1", key)).toBe(true);
+    for (const url of ["/", "/mcp/", "/mcp/../src/worker/index.ts", "/api/owner/places", "/src/worker/index.ts?url=/mcp", "/%6dcp"]) expect(isKeyedMcp(url, key), url).toBe(false);
+    for (const header of [undefined, "", "Bearer x", "Basic abc", "Bearer osu_short"]) expect(isKeyedMcp("/mcp", header), String(header)).toBe(false);
   });
 });

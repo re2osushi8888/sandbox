@@ -1,7 +1,7 @@
 // 一度だけ使う。小さな版（small_r2_key）が無い写真に、ローカルの D1 / R2 の上で小さな版を作る。何度実行しても同じ（あるものには触らない）。
 // 元の写真を R2 から取り、sips で縮め（seed/small.ts）、R2 に置いてから DB に書く（途中で失敗しても、中身の無い行はできない）
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { stateDir } from "../data-dir.ts";
@@ -31,7 +31,7 @@ try {
     // サーバーの smallKeyOf（src/worker/domain/photo.ts）と同じ決め方
     const key = r2_key.replace(/(\.jpg)?$/, "-s.jpg");
     run(["r2", "object", "put", `${bucket}/${key}`, "--file", to, "--content-type", "image/jpeg", "--local", ...persist]);
-    d1(`UPDATE photos SET small_r2_key = ${quote(key)} WHERE id = ${quote(id)} AND small_r2_key IS NULL`);
+    d1(`UPDATE photos SET small_r2_key = ${quote(key)}, small_bytes = ${statSync(to).size} WHERE id = ${quote(id)} AND small_r2_key IS NULL`);
     made++;
   }
 } finally {
