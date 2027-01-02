@@ -1,8 +1,11 @@
 import type { FriendPlace, OwnerPlace } from "../../shared/types";
+import { t } from "../i18n";
 import { tagEmoji } from "./catalog";
 
 export type AnyPlace = FriendPlace | OwnerPlace;
 export const isOwnerPlace = (p: AnyPlace): p is OwnerPlace => "status" in p;
+/** まだ行っていない場所。友達の側に来るのは、リストのリンクだけ */
+export const isWant = (p: AnyPlace): boolean => (isOwnerPlace(p) ? p.status === "want" : p.want === true);
 
 /** チップで絞れる項目。1つの場所のエリアは1つだけ */
 export type Facet = "area" | "genre" | "scene";
@@ -10,10 +13,11 @@ const FACETS = ["area", "genre", "scene"] as const;
 const valuesOf = (p: AnyPlace, facet: Facet): string[] => (facet === "area" ? (p.area ? [p.area] : []) : p.tags[facet]);
 
 /** 住所が無く、都道府県が分からない場所のまとまり */
+// oxlint-disable-next-line osusume/no-japanese-text -- URL に入る値。画面には t.prefecture を通して出す
 export const NO_PREF = "その他";
 export const prefOf = (p: AnyPlace) => p.pref ?? NO_PREF;
-/** 「東京都」→「東京」。北海道はそのまま */
-export const prefLabel = (pref: string) => pref.replace(/[都府県]$/, "");
+/** 画面に出す県の名前（「東京」、英語では Tokyo）。値としては「東京都」のまま使う */
+export const prefLabel = (pref: string) => t.prefecture(pref);
 
 export interface Filter {
   q: string;
@@ -22,12 +26,39 @@ export interface Filter {
   area: string[];
   genre: string[];
   scene: string[];
+  /** 行った／行きたい。友達の場所には状態が無いので効かない */
+  status?: "" | "went" | "want";
+  /** AI が追加して、まだ直していないものだけ */
+  ai?: boolean;
+  /** 「このエリアで絞る」の範囲 [西, 南, 東, 北]。位置の無い場所は外れる */
+  bounds?: Bounds | null;
 }
 
-export const isFiltering = (f: Filter) => f.q.trim() !== "" || f.pref !== "" || f.area.length > 0 || f.genre.length > 0 || f.scene.length > 0;
+export type Bounds = [number, number, number, number];
+
+export const isFiltering = (f: Filter) =>
+  f.q.trim() !== "" || f.pref !== "" || f.area.length > 0 || f.genre.length > 0 || f.scene.length > 0 || Boolean(f.status) || Boolean(f.bounds) || Boolean(f.ai);
+
+function boundsFromParam(value: string | null): Bounds | null {
+  const n = value?.split(",").map(Number);
+  return n?.length === 4 && n.every(Number.isFinite) ? (n as Bounds) : null;
+}
+
+const within = (p: AnyPlace, [w, s, e, n]: Bounds) => p.lat !== null && p.lon !== null && p.lon >= w && p.lon <= e && p.lat >= s && p.lat <= n;
+const matchesStatus = (p: AnyPlace, status: string) => !isOwnerPlace(p) || p.status === status;
 
 export function filterFromParams(params: URLSearchParams): Filter {
-  return { q: params.get("q") ?? "", pref: params.get("pf") ?? "", area: params.getAll("a"), genre: params.getAll("g"), scene: params.getAll("s") };
+  const st = params.get("st");
+  return {
+    ai: params.get("ai") === "1",
+    q: params.get("q") ?? "",
+    pref: params.get("pf") ?? "",
+    area: params.getAll("a"),
+    genre: params.getAll("g"),
+    scene: params.getAll("s"),
+    status: st === "went" || st === "want" ? st : "",
+    bounds: boundsFromParam(params.get("bb")),
+  };
 }
 
 /** 全角半角・大文字小文字・ひらがなカタカナの違いを無視する */
@@ -39,6 +70,7 @@ export function fold(text: string): string {
 }
 
 /** 「京都」で東京都の場所が出ないよう、「東京都」は「東京」として比べる */
+// oxlint-disable-next-line osusume/no-japanese-text -- 住所と比べるための値で、画面には出ない
 const searchable = (text: string) => fold(text).replaceAll("東京都", "東京");
 
 function haystack(p: AnyPlace): string {
@@ -62,8 +94,21 @@ const matchesFacet = (p: AnyPlace, facet: Facet, selected: string[]) => selected
 /** 種類をまたぐと AND、同じ種類の中は OR。skip を指定すると、その種類の条件だけ無視する（件数を出すため） */
 export function applyFilter(places: AnyPlace[], f: Filter, skip?: Facet): AnyPlace[] {
   return places.filter(
-    (p) => matchesText(p, f.q) && (f.pref === "" || prefOf(p) === f.pref) && FACETS.every((facet) => facet === skip || matchesFacet(p, facet, f[facet])),
+    (p) =>
+      matchesText(p, f.q) &&
+      (!f.status || matchesStatus(p, f.status)) &&
+      (!f.ai || (isOwnerPlace(p) && Boolean(p.ai))) &&
+      (!f.bounds || within(p, f.bounds)) &&
+      (f.pref === "" || prefOf(p) === f.pref) &&
+      FACETS.every((facet) => facet === skip || matchesFacet(p, facet, f[facet])),
   );
+}
+
+/** 「すべて / 行った / 行きたい」の件数。ほかの条件は掛けたうえで数える */
+export function statusCounts(places: AnyPlace[], f: Filter): { all: number; went: number; want: number } {
+  const base = applyFilter(places, { ...f, status: "" });
+  const want = base.filter((p) => isOwnerPlace(p) && p.status === "want").length;
+  return { all: base.length, went: base.length - want, want };
 }
 
 export interface ChipCount<K extends Facet = Facet> {
@@ -155,5 +200,20 @@ if (import.meta.vitest) {
     const areas = chipCounts(places, { q: "", pref: "神奈川県", area: ["箱根"], genre: [], scene: [] }, ["area"]);
     expect(areas.map((a) => [a.name, a.count, a.selected])).toEqual(expect.arrayContaining([["箱根", 1, true], ["中華街", 1, false]]));
     expect(areas).toHaveLength(3);
+  });
+
+  it("filters by 行った／行きたい and by the visible area, and counts each status with the other filters", () => {
+    const own = (id: string, status: "went" | "want", lat: number | null, lon: number | null, name = id) =>
+      ({ id, name, status, lat, lon, note: "", area: null, pref: null, city: null, tags: { genre: [], scene: [] } }) as unknown as AnyPlace;
+    const mine = [own("a", "went", 35.6, 139.7, "珈琲 a"), own("b", "want", 35.7, 139.8, "珈琲 b"), own("c", "want", 34.0, 135.0), own("d", "went", null, null)];
+    const base = { q: "", pref: "", area: [], genre: [], scene: [] };
+    const ids = (f: Partial<Filter>) => applyFilter(mine, { ...base, ...f }).map((p) => p.id);
+    expect(ids({ status: "want" })).toEqual(["b", "c"]);
+    expect(ids({ bounds: [139, 35, 140, 36] })).toEqual(["a", "b"]);
+    expect(ids({ bounds: [139, 35, 140, 36], status: "want" })).toEqual(["b"]);
+    expect(statusCounts(mine, { ...base, status: "want" })).toEqual({ all: 4, went: 2, want: 2 });
+    expect(statusCounts(mine, { ...base, q: "珈琲" })).toEqual({ all: 2, went: 1, want: 1 });
+    expect(filterFromParams(new URLSearchParams("st=want&bb=1,2,3,4"))).toMatchObject({ status: "want", bounds: [1, 2, 3, 4] });
+    expect(filterFromParams(new URLSearchParams("st=x&bb=1,2"))).toMatchObject({ status: "", bounds: null });
   });
 }

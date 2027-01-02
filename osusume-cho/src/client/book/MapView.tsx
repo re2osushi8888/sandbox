@@ -1,30 +1,38 @@
-import type { PhotoUrl } from "../lib/api";
 import type { LngLatBoundsLike, Map as MlMap, Marker } from "maplibre-gl";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { type AnyPlace, placeEmoji } from "../lib/filter";
+import { t } from "../i18n";
+import type { AnyPlace, Bounds } from "../lib/filter";
 import { useLatest } from "../lib/latest";
+import { whenIdle } from "../lib/later";
 import { createMap, loadMapLibre, TOKYO, webglAvailable } from "../lib/maplibre";
-import { PlaceThumb } from "./PlaceThumb";
+
+/** ピンの見た目。色だけに頼らず、形と中の印で分ける */
+export type PinKind = "went" | "want" | { initial: string } | { number: number; want?: boolean };
 
 interface Props {
   places: AnyPlace[];
-  photoUrl: PhotoUrl;
+  /** この顔ぶれが変わったときだけ、全部が入るように地図を動かす */
+  fitPlaces: AnyPlace[];
+  kindOf: (p: AnyPlace) => PinKind;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
-  onOpen: (id: string) => void;
-  /** 浮いている検索欄の高さ。ここより上にはピンを寄せない */
-  topInset: number;
-  /** ピンに、絵文字の代わりに places の順番（1, 2, 3…）を出す。番号が件数に見えないよう、まとめない */
-  numbered?: boolean;
-  /** 地図が使えないとき、一覧へ戻るボタン */
+  /** 指で地図を動かしたときの、見えている範囲。アプリが地図を動かし直したら null */
+  onPanned?: (bounds: Bounds | null) => void;
+  /** 上の検索欄と下の一覧に隠れている幅 */
+  insets: () => { top: number; bottom: number };
+  /** 地図が使えないとき、一覧を広げる */
   onFallback: () => void;
 }
 
 type Located = AnyPlace & { lat: number; lon: number };
 const hasPoint = (p: AnyPlace): p is Located => p.lat !== null && p.lon !== null;
 
-const CLUSTER_PX = 44;
-const CARD_AREA = 150;
+const CLUSTER_PX = 38;
+/** 最初の画面に見える写真の数 */
+const FIRST_PHOTOS = 3;
+
+const CHECK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const BOOKMARK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4Z"/></svg>';
 
 interface Group {
   key: string;
@@ -49,121 +57,127 @@ function group(points: Located[], project: (p: Located) => { x: number; y: numbe
   return groups;
 }
 
-function pinElement(place: Located, number: number | null, onTap: () => void): HTMLElement {
+function markerButton(className: string, label: string, onTap: () => void): { el: HTMLElement; face: HTMLElement } {
   const el = document.createElement("button");
   el.type = "button";
-  el.className = "pin";
-  el.classList.toggle("pin-num", number !== null);
-  el.setAttribute("aria-label", number === null ? place.name : `${number}番 ${place.name}`);
+  el.className = `pin ${className}`;
+  el.setAttribute("aria-label", label);
   const face = document.createElement("span");
   face.className = "pin-face";
-  face.textContent = number === null ? placeEmoji(place) : String(number);
   el.append(face);
   el.addEventListener("click", (e) => {
     e.stopPropagation();
     onTap();
   });
-  return el;
+  return { el, face };
 }
 
-function clusterElement(count: number, onTap: () => void): HTMLElement {
-  const el = document.createElement("button");
-  el.type = "button";
-  el.className = "pin pin-cluster";
-  el.setAttribute("aria-label", `${count}か所がまとまっています。押すと拡大します`);
-  const face = document.createElement("span");
-  face.className = "pin-face";
-  face.textContent = String(count);
-  el.append(face);
-  el.addEventListener("click", (e) => {
-    e.stopPropagation();
-    onTap();
-  });
+function pinElement(place: Located, kind: PinKind, onTap: () => void): HTMLElement {
+  if (kind === "went" || kind === "want") {
+    const { el, face } = markerButton(`pin-${kind}`, t.mapView.pin(place.name, kind === "went" ? t.went : t.want), onTap);
+    face.innerHTML = kind === "went" ? CHECK : BOOKMARK;
+    return el;
+  }
+  if (!("number" in kind)) {
+    const { el, face } = markerButton("pin-friend", place.name, onTap);
+    face.textContent = kind.initial;
+    return el;
+  }
+  const label = t.mapView.numbered(kind.number, place.name);
+  const { el, face } = markerButton(kind.want ? "pin-num pin-num-want" : "pin-num", kind.want ? t.mapView.pin(label, t.want) : label, onTap);
+  face.textContent = String(kind.number);
+  // まだ行っていない場所は、色だけに頼らず、しおりの印と言葉を付ける
+  if (kind.want) el.insertAdjacentHTML("beforeend", `<span class="pin-mark">${BOOKMARK}</span><span class="pin-word" aria-hidden="true">${t.want}</span>`);
   return el;
 }
 
 /** 地図を作れない端末（WebGL なし）は、作ろうとせずに最初から失敗とする */
 const startState = () => (webglAvailable() ? "loading" : "failed");
 
-export function MapView({ places, photoUrl, selectedId, onSelect, onOpen, topInset, numbered = false, onFallback }: Props) {
+export function MapView({ places, fitPlaces, kindOf, selectedId, onSelect, onPanned, insets, onFallback }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
   const markers = useRef(new Map<string, { marker: Marker; el: HTMLElement }>());
   const [state, setState] = useState<"loading" | "ready" | "failed">(startState);
   const [attempt, setAttempt] = useState(0);
   const located = useMemo(() => places.filter(hasPoint), [places]);
-  const hidden = places.length - located.length;
-  const numbers = useMemo(() => (numbered ? new Map(places.map((p, i) => [p.id, i + 1])) : null), [places, numbered]);
-  const latest = useLatest({ located, selectedId, onSelect, numbers, topInset });
+  const fitted = useMemo(() => fitPlaces.filter(hasPoint), [fitPlaces]);
+  const latest = useLatest({ located, fitted, selectedId, onSelect, onPanned, kindOf, insets });
 
-  // 地図の準備
+  // 地図の準備。一覧と最初の写真を描き終えてから、地図の部品を読み始める
   useEffect(() => {
     if (!webglAvailable()) return;
     const pins = markers.current;
     let cancelled = false;
     let map: MlMap | undefined;
     let timeout = 0;
-    const bounds = boundsOf(latest.current.located);
-    createMap({ container: box.current!, center: TOKYO, zoom: 10, pitchWithRotate: false, dragRotate: false, touchPitch: false, bounds, fitBoundsOptions: fitOptions(latest.current.topInset, false, true) })
-      .then((m) => {
-        if (cancelled) return m.remove();
-        map = m;
-        mapRef.current = m;
-        m.touchZoomRotate.disableRotation();
-        m.on("load", () => {
-          clearTimeout(timeout);
-          setState("ready");
-        });
-        m.on("error", () => {
-          if (!m.isStyleLoaded() && !m.loaded()) {
+    const start = () => {
+      createMap({ container: box.current!, center: TOKYO, zoom: 10, pitchWithRotate: false, dragRotate: false, touchPitch: false })
+        .then((m) => {
+          if (cancelled) return m.remove();
+          map = m;
+          mapRef.current = m;
+          m.touchZoomRotate.disableRotation();
+          m.on("load", () => {
+            clearTimeout(timeout);
+            setState("ready");
+          });
+          m.on("error", () => {
             // スタイルそのものが読めないときだけ失敗扱いにする（タイル1枚の失敗では止めない）
-            if (!m.getStyle()?.layers?.length) setState("failed");
-          }
-        });
-        m.on("click", () => latest.current.onSelect(null));
-        timeout = window.setTimeout(() => !m.isStyleLoaded() && setState("failed"), 25_000);
-      })
-      .catch(() => !cancelled && setState("failed"));
+            if (!m.isStyleLoaded() && !m.loaded() && !m.getStyle()?.layers?.length) setState("failed");
+          });
+          m.on("click", () => latest.current.onSelect(null));
+          timeout = window.setTimeout(() => !m.isStyleLoaded() && setState("failed"), 25_000);
+        })
+        .catch(() => !cancelled && setState("failed"));
+    };
+    const stopWaiting = afterFirstPhotos(() => void start());
     return () => {
       cancelled = true;
+      stopWaiting();
       clearTimeout(timeout);
       for (const { marker } of pins.values()) marker.remove();
       pins.clear();
       mapRef.current = null;
       map?.remove();
     };
-    // 画面の高さ（topInset）が変わっても作り直さない。作るときの値は latest から読む
   }, [attempt, latest]);
 
   const renderMarkers = useCallback(async () => {
     const map = mapRef.current;
     if (!map) return;
     const lib = await loadMapLibre();
-    const { located, selectedId, numbers } = latest.current;
-    const apart = numbers !== null || map.getZoom() >= 16.5;
-    const groups = group(located, (p) => map.project([p.lon, p.lat]), selectedId, apart);
+    const { located, selectedId, kindOf } = latest.current;
+    const numbered = located[0] !== undefined && typeof kindOf(located[0]) === "object" && "number" in (kindOf(located[0]) as object);
+    // 番号が件数に見えないよう、番号のピンはまとめない
+    const groups = group(located, (p) => map.project([p.lon, p.lat]), selectedId, numbered || map.getZoom() >= 16.5);
     const alive = new Set<string>();
     for (const g of groups) {
-      alive.add(g.key);
       const first = g.members[0]!;
-      let entry = markers.current.get(g.key);
+      // 状態や番号が変わったピンは、作り直す
+      const key = g.members.length === 1 ? `${g.key}:${JSON.stringify(kindOf(first))}` : g.key;
+      alive.add(key);
+      let entry = markers.current.get(key);
       if (!entry) {
-        const el =
-          g.members.length === 1
-            ? pinElement(first, numbers?.get(first.id) ?? null, () => latest.current.onSelect(first.id))
-            : clusterElement(g.members.length, () => {
-                const b = boundsOf(g.members);
-                if (b) map.fitBounds(b, { ...fitOptions(topInset, false), maxZoom: 17.5, duration: 450 });
-              });
-        const center: [number, number] =
-          g.members.length === 1 ? [first.lon, first.lat] : [avg(g.members.map((m) => m.lon)), avg(g.members.map((m) => m.lat))];
+        let el: HTMLElement;
+        if (g.members.length === 1) el = pinElement(first, kindOf(first), () => latest.current.onSelect(first.id));
+        else {
+          const cluster = markerButton("pin-cluster", t.mapView.cluster(g.members.length), () => {
+            const b = boundsOf(g.members);
+            if (b) map.fitBounds(b, { padding: padded(latest.current.insets()), maxZoom: 17.5, duration: 450 });
+          });
+          cluster.face.textContent = String(g.members.length);
+          el = cluster.el;
+        }
+        const center: [number, number] = g.members.length === 1 ? [first.lon, first.lat] : [avg(g.members.map((m) => m.lon)), avg(g.members.map((m) => m.lat))];
         entry = { marker: new lib.Marker({ element: el, anchor: "center" }).setLngLat(center).addTo(map), el };
-        markers.current.set(g.key, entry);
+        markers.current.set(key, entry);
       }
       const selected = g.members.length === 1 && first.id === selectedId;
       entry.el.classList.toggle("is-selected", selected);
-      // 重なったときは、若い番号を上に出す
-      entry.el.style.zIndex = selected ? "1000" : String(1 + (numbers ? numbers.size - numbers.get(first.id)! : 0));
+      if (selected) entry.el.setAttribute("aria-current", "true");
+      else entry.el.removeAttribute("aria-current");
+      entry.el.style.zIndex = selected ? "3" : "1";
     }
     for (const [key, { marker }] of markers.current) {
       if (!alive.has(key)) {
@@ -171,82 +185,114 @@ export function MapView({ places, photoUrl, selectedId, onSelect, onOpen, topIns
         markers.current.delete(key);
       }
     }
-  }, [topInset, latest]);
+  }, [latest]);
 
-  // 地図ができたら、結果が変わるたびにピンを作り直して全体が入るように動かす
-  const resultsKey = located.map((p) => `${numbers?.get(p.id) ?? ""}:${p.id}`).join(",");
+  /** 選んだ場所を、検索欄と一覧の間の真ん中へ */
+  const center = useCallback(
+    (duration: number) => {
+      const map = mapRef.current;
+      const p = latest.current.located.find((x) => x.id === latest.current.selectedId);
+      if (!map || !p) return false;
+      const { top, bottom } = latest.current.insets();
+      map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 14), offset: [0, (top - bottom) / 2], duration });
+      return true;
+    },
+    [latest],
+  );
+
+  const fitKey = fitted.map((p) => p.id).join(",");
   const firstFit = useRef(true);
-  // 結果の並びが変わったとき（resultsKey）だけ動かす。選択や高さが変わっただけでは動かさない
+  // 結果の顔ぶれが変わったときだけ動かす。高さや選択が変わっただけでは動かさない
   const refit = useEffectEvent(() => {
     const map = mapRef.current;
     if (state !== "ready" || !map) return;
-    for (const { marker } of markers.current.values()) marker.remove();
-    markers.current.clear();
-    void renderMarkers();
-    const b = boundsOf(located);
-    if (b) map.fitBounds(b, { ...fitOptions(topInset, selectedId !== null), duration: firstFit.current ? 0 : 500 });
+    if (!(firstFit.current && center(0))) {
+      const b = boundsOf(fitted);
+      if (b) map.fitBounds(b, { padding: padded(insets()), maxZoom: 15, duration: firstFit.current ? 0 : 500 });
+      onPanned?.(null);
+    }
     firstFit.current = false;
-    if (selectedId && !located.some((p) => p.id === selectedId)) onSelect(null);
   });
   useEffect(() => {
     refit();
-  }, [state, resultsKey]);
+  }, [state, fitKey]);
+
+  const pinsKey = located.map((p) => `${p.id}:${JSON.stringify(kindOf(p))}`).join(",");
+  useEffect(() => {
+    if (state === "ready") void renderMarkers();
+  }, [state, pinsKey, selectedId, renderMarkers]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (state !== "ready" || !map) return;
-    const update = () => void renderMarkers();
+    const update = (e: { originalEvent?: unknown }) => {
+      void renderMarkers();
+      const { onPanned, insets } = latest.current;
+      if (!e.originalEvent || !onPanned) return;
+      const { top, bottom } = insets();
+      const el = map.getContainer();
+      const nw = map.unproject([0, top]);
+      const se = map.unproject([el.clientWidth, el.clientHeight - bottom]);
+      onPanned([nw.lng, se.lat, se.lng, nw.lat]);
+    };
     map.on("moveend", update);
     return () => void map.off("moveend", update);
-  }, [state, renderMarkers]);
+  }, [state, renderMarkers, latest]);
 
-  // 選んだ場所へ寄る。下のカードに隠れない位置へ
-  // 選んだ場所が変わったときだけ動かす
-  const moveToSelected = useEffectEvent(() => {
-    const map = mapRef.current;
-    if (state !== "ready" || !map) return;
-    void renderMarkers();
-    const p = located.find((x) => x.id === selectedId);
-    if (p) map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 14), padding: { top: topInset, bottom: CARD_AREA, left: 0, right: 0 }, duration: 380 });
-    else map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 0 });
-  });
+  // 選んだ場所が変わったときだけ寄る
   useEffect(() => {
-    moveToSelected();
-  }, [selectedId, state]);
-
-  const open = state === "ready" && selectedId !== null && located.some((p) => p.id === selectedId);
+    if (state === "ready" && selectedId) center(380);
+  }, [selectedId, state, center]);
 
   return (
-    <div className="mapview" style={{ "--cards-h": open ? `${CARD_AREA - 12}px` : "0px" } as React.CSSProperties}>
+    <div className="mapview">
       <div ref={box} className="map-canvas" />
       {state === "loading" && <div className="map-loading" aria-hidden="true" />}
       {state === "failed" && (
         <div className="map-failed" role="alert">
-          <div className="empty-emoji" aria-hidden="true">
-            🗺️
-          </div>
-          <h2 className="empty-title">地図を表示できませんでした</h2>
-          <p className="empty-body">通信の状態か、この端末の地図機能の問題かもしれません。一覧はそのまま使えます。</p>
+          <h2 className="empty-title">{t.mapView.failedTitle}</h2>
+          <p className="empty-body">{t.mapView.failedBody}</p>
           <div className="btn-row">
-            <button type="button" className="btn btn-primary" onClick={() => {
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
                 setState(startState());
                 setAttempt((n) => n + 1);
-              }}>
-              もう一度試す
+              }}
+            >
+              {t.tryAgain}
             </button>
             <button type="button" className="btn btn-soft" onClick={onFallback}>
-              一覧で見る
+              {t.mapView.showList}
             </button>
           </div>
         </div>
       )}
-      {state === "ready" && located.length === 0 && (
-        <div className="map-note map-note-center">{places.length === 0 ? (numbered ? "まだ場所が入っていません" : "条件に合う場所がありません") : "この条件の場所には、地図に出せる位置がありません"}</div>
-      )}
-      {state === "ready" && hidden > 0 && located.length > 0 && !open && <div className="map-note">位置のない {hidden}か所は地図に出ません</div>}
-      <Carousel places={located} numbers={numbers} photoUrl={photoUrl} selectedId={selectedId} open={open} onSelect={onSelect} onOpen={onOpen} />
     </div>
   );
+}
+
+/** 一覧の最初の写真が出て、手が空いたら呼ぶ。写真が遅くても、長くは待たない。返り値で取り消せる */
+function afterFirstPhotos(run: () => void): () => void {
+  let cancel = () => {};
+  let done = false;
+  const go = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(limit);
+    cancel = whenIdle(run, 300);
+  };
+  const limit = window.setTimeout(go, 1200);
+  const photos = [...document.querySelectorAll<HTMLImageElement>(".msheet-list img")].slice(0, FIRST_PHOTOS);
+  // 描画を1回挟んでから数える
+  const frame = requestAnimationFrame(() => void Promise.allSettled(photos.map((img) => img.decode())).then(go));
+  return () => {
+    done = true;
+    clearTimeout(limit);
+    cancelAnimationFrame(frame);
+    cancel();
+  };
 }
 
 function avg(values: number[]) {
@@ -267,87 +313,4 @@ function boundsOf(points: Located[]): LngLatBoundsLike | undefined {
   return [[w, s], [e, n]];
 }
 
-function fitOptions(topInset: number, withCards: boolean, initial = false) {
-  return { padding: { top: topInset + 24, bottom: withCards ? CARD_AREA + 16 : 48, left: 36, right: 36 }, maxZoom: initial ? 15 : 16 };
-}
-
-function Carousel({
-  places,
-  numbers,
-  photoUrl,
-  selectedId,
-  open,
-  onSelect,
-  onOpen,
-}: {
-  places: Located[];
-  numbers: Map<string, number> | null;
-  photoUrl: PhotoUrl;
-  selectedId: string | null;
-  open: boolean;
-  onSelect: (id: string) => void;
-  onOpen: (id: string) => void;
-}) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const settle = useRef(0);
-  const quietUntil = useRef(0);
-  const index = places.findIndex((p) => p.id === selectedId);
-
-  const scrollToIndex = useCallback((i: number, smooth: boolean) => {
-    const el = scroller.current;
-    const card = el?.children[i] as HTMLElement | undefined;
-    if (!el || !card) return;
-    quietUntil.current = Date.now() + 700;
-    el.scrollTo({ left: card.offsetLeft - (el.clientWidth - card.offsetWidth) / 2, behavior: smooth ? "smooth" : "instant" });
-  }, []);
-
-  // ピンを押したときは、そのカードまで送る
-  const wasOpen = useRef(false);
-  useEffect(() => {
-    if (index < 0) return;
-    scrollToIndex(index, wasOpen.current);
-    wasOpen.current = true;
-  }, [index, scrollToIndex]);
-  useEffect(() => {
-    if (!open) wasOpen.current = false;
-  }, [open]);
-
-  // 指で送ったら、止まった位置のカードを選ぶ（地図が追いかける）
-  const onScroll = () => {
-    clearTimeout(settle.current);
-    settle.current = window.setTimeout(() => {
-      const el = scroller.current;
-      if (!el || Date.now() < quietUntil.current) return;
-      const mid = el.scrollLeft + el.clientWidth / 2;
-      let best = 0;
-      let bestDist = Infinity;
-      Array.from(el.children).forEach((c, i) => {
-        const card = c as HTMLElement;
-        const d = Math.abs(card.offsetLeft + card.offsetWidth / 2 - mid);
-        if (d < bestDist) [best, bestDist] = [i, d];
-      });
-      const target = places[best];
-      if (target && target.id !== selectedId) onSelect(target.id);
-    }, 90);
-  };
-  useEffect(() => () => clearTimeout(settle.current), []);
-
-  return (
-    <div className={`cards ${open ? "is-open" : ""}`} inert={!open} aria-label="地図の場所カード">
-      <div ref={scroller} className="cards-scroll" onScroll={onScroll} data-no-swipe>
-        {places.map((p) => (
-          <button key={p.id} type="button" className="mcard" onClick={() => onOpen(p.id)} aria-current={p.id === selectedId}>
-            <PlaceThumb place={p} photoUrl={photoUrl} className="mcard-thumb" />
-            <span className="mcard-text">
-              <span className="mcard-name">
-                {numbers && `${numbers.get(p.id)}. `}
-                {p.name}
-              </span>
-              {p.note && <span className="mcard-note">{p.note}</span>}
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
+const padded = ({ top, bottom }: { top: number; bottom: number }) => ({ top: top + 28, bottom: bottom + 36, left: 36, right: 36 });

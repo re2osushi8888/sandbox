@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { t } from "../i18n";
 import { messageOf, ownerApi, uploadPhoto } from "../lib/api";
 import { uid } from "../lib/device";
 import { processPhoto } from "../lib/photo";
@@ -49,7 +50,7 @@ export function usePhotoQueue() {
           if (!store.current.some((p) => p.key === key)) return;
           patch(key, { status: "ready", blob, small, file: undefined, thumbUrl: URL.createObjectURL(thumb), progress: 0 });
         },
-        (error: unknown) => patch(key, { status: "error", stage: "process", message: error instanceof Error ? error.message : "写真を処理できませんでした" }),
+        (error: unknown) => patch(key, { status: "error", stage: "process", message: error instanceof Error ? error.message : t.errors.photoFailed }),
       );
       pending.current.set(key, job.finally(() => void pending.current.delete(key)));
     },

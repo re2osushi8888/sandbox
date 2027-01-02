@@ -1,16 +1,22 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { t } from "../i18n";
 import { Sheet, useSheetClose } from "./Sheet";
 
 // 画面の下に出す一言（トースト）と、選択肢つきの確認。どこからでも関数で呼べるようにしてある
 
-type ToastItem = { id: number; text: string; tone: "ok" | "error" };
+/** 一言の横に出すボタン。押さなくてもよいこと（そのうち消える） */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+type ToastItem = { id: number; text: string; tone: "ok" | "error"; action?: ToastAction };
 type Listener = (toast: ToastItem) => void;
 let toastListener: Listener | null = null;
 let toastId = 0;
 
-export function toast(text: string, tone: "ok" | "error" = "ok") {
-  toastListener?.({ id: ++toastId, text, tone });
+export function toast(text: string, tone: "ok" | "error" = "ok", action?: ToastAction) {
+  toastListener?.({ id: ++toastId, text, tone, action });
 }
 
 export interface Choice<T extends string> {
@@ -40,7 +46,7 @@ export function choose<T extends string>(title: string, message: string | undefi
 export async function confirmAction(title: string, message: string | undefined, confirmLabel: string, danger = false): Promise<boolean> {
   const answer = await choose(title, message, [
     { label: confirmLabel, value: "yes", tone: danger ? "danger" : "primary" },
-    { label: "やめる", value: "no", tone: "plain" },
+    { label: t.cancel, value: "no", tone: "plain" },
   ]);
   return answer === "yes";
 }
@@ -80,7 +86,7 @@ export function FeedbackHost() {
   useEffect(() => {
     toastListener = (t) => {
       setToasts((list) => [...list.slice(-1), t]);
-      window.setTimeout(() => setToasts((list) => list.filter((x) => x.id !== t.id)), t.tone === "error" ? 5000 : 2600);
+      window.setTimeout(() => setToasts((list) => list.filter((x) => x.id !== t.id)), t.action ? 7000 : t.tone === "error" ? 5000 : 2600);
     };
     chooseListener = (req) => setQueue((q) => [...q, req]);
     return () => {
@@ -96,6 +102,18 @@ export function FeedbackHost() {
           {toasts.map((t) => (
             <div key={t.id} className={`toast toast-${t.tone}`}>
               {t.text}
+              {t.action && (
+                <button
+                  type="button"
+                  className="toast-action"
+                  onClick={() => {
+                    setToasts((list) => list.filter((x) => x.id !== t.id));
+                    t.action?.run();
+                  }}
+                >
+                  {t.action.label}
+                </button>
+              )}
             </div>
           ))}
         </div>,

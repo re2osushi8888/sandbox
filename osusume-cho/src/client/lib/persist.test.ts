@@ -217,3 +217,31 @@ describe("取得の決まり", () => {
     expect(client.getQueryData(key)).toEqual(["a", "b"]);
   });
 });
+
+describe("受け取った帳面の一覧", () => {
+  it("is kept for its owner only, and dropped when another person logs in or logs out", () => {
+    const saved = (uid: string) => ({
+      timestamp: Date.now(),
+      buster: PERSIST_BUSTER,
+      clientState: {
+        mutations: [],
+        queries: [
+          { queryKey: ["owner", "me"], state: { data: { id: "b" }, dataUpdatedAt: Date.now() } },
+          { queryKey: ["owner", uid, "received"], state: { data: [{ id: "l", name: "A" }], dataUpdatedAt: Date.now() } },
+        ],
+      },
+    });
+    expect(sanitizeClient(saved("b"))!.clientState.queries.map((q) => q.queryKey)).toContainEqual(["owner", "b", "received"]);
+    expect(sanitizeClient(saved("a"))!.clientState.queries.map((q) => q.queryKey)).toEqual([["owner", "me"]]);
+
+    const c = new QueryClient();
+    const storage = fakeStorage();
+    c.setQueryData(["owner", "me"], me("a"));
+    c.setQueryData(["owner", "a", "received"], [{ id: "l" }]);
+    dropPreviousUser(c, createOwnerPersister(storage), "a", "b");
+    expect(c.getQueryData(["owner", "a", "received"])).toBeUndefined();
+    c.setQueryData(["owner", "b", "received"], [{ id: "l" }]);
+    wipeOwnerCache(c, createOwnerPersister(storage), storage);
+    expect(c.getQueryData(["owner", "b", "received"])).toBeUndefined();
+  });
+});

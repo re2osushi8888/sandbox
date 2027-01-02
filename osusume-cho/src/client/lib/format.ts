@@ -1,6 +1,7 @@
+import { t } from "../i18n";
 export function formatMonth(month: string | null): string | null {
   const m = month && /^(\d{4})-(\d{2})$/.exec(month);
-  return m ? `${m[1]}年${Number(m[2])}月` : null;
+  return m ? t.month(Number(m[1]), Number(m[2])) : null;
 }
 
 export function currentMonth(now = new Date()): string {

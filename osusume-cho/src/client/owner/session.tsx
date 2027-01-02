@@ -1,9 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Me } from "../../shared/types";
+import { t } from "../i18n";
 import { BookSkeleton } from "../book/Book";
-import { ApiFailure, authApi, LOGIN_EVENT, OWNER_ONLY_MESSAGE } from "../lib/api";
+import { ApiFailure, authApi, LOGIN_EVENT } from "../lib/api";
 import { navigate } from "../lib/nav";
+import { peekReturn } from "../lib/returnPath";
 import { isUserSwitch, WIPED_KEY, wipeOwnerCache } from "../lib/persist";
 import { persister, storage } from "../lib/queryClient";
 import { meOptions, setOwnMe } from "../lib/queries";
@@ -81,6 +83,13 @@ function Authed({ children, onLeave }: { children: ReactNode; onLeave: () => voi
     );
   }, [me, client, onLeave]);
 
+  // Google でログインして戻ってきたら、さっきまで見ていたリストへ（そこで保存する）
+  const loggedIn = me !== undefined;
+  useEffect(() => {
+    const back = loggedIn ? peekReturn() : null;
+    if (back) navigate(back, { replace: true });
+  }, [loggedIn]);
+
   // この端末はもう持ち主のものではないと言われたら、残っていた内容も出さない
   if (query.error instanceof ApiFailure && query.error.kind === "owner_only") return <OwnerOnly />;
   if (session) return <Ctx.Provider value={session}>{children}</Ctx.Provider>;
@@ -108,9 +117,11 @@ function OwnerOnly() {
         <div className="gate-emoji" aria-hidden="true">
           🔑
         </div>
-        <h1>{OWNER_ONLY_MESSAGE}</h1>
+        <h1>{t.errors.ownerOnly}</h1>
         <p>
-          この画面は持ち主だけが使えます。Mac で <code>mise run lan</code> を実行すると、鍵付きのURLが表示されます。
+          {t.errors.ownerOnlyBody[0]}
+          <code>mise run lan</code>
+          {t.errors.ownerOnlyBody[1]}
         </p>
       </div>
     </div>

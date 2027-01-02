@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import type { PlaceList } from "../../shared/types";
+import { t } from "../i18n";
 import { PlaceThumb } from "../book/PlaceThumb";
 import { messageOf, ownerApi } from "../lib/api";
-import { applyFilter } from "../lib/filter";
+import { applyFilter, isWant } from "../lib/filter";
 import { placesIn } from "../lib/lists";
-import { closeParams, releaseLeaveGuard, useLeaveGuard } from "../lib/nav";
+import { closeParams, openParams, releaseLeaveGuard, useLeaveGuard, useParams } from "../lib/nav";
 import { confirmAction, toast } from "../ui/feedback";
-import { IconClose, IconTrash, IconUp } from "../ui/icons";
+import { IconBookmark, IconCheck, IconClose, IconPlus, IconTrash, IconUp } from "../ui/icons";
 import { Spinner } from "../ui/parts";
 import { Sheet, useEscape, useSheetClose } from "../ui/Sheet";
 import { sameValue } from "./formModel";
@@ -17,7 +18,7 @@ const SEARCH_FROM = 8;
 /** リストを作る・直す。押した順に番号が付く */
 export function ListEditor({ list }: { list: PlaceList | null }) {
   return (
-    <Sheet variant="full" label={list ? "リストを編集" : "リストを作る"} onClose={() => closeParams({ le: null })} className="flow-sheet">
+    <Sheet variant="full" label={list ? t.listEditor.editTitle : t.listEditor.newTitle} onClose={() => closeParams({ le: null })} className="flow-sheet">
       <Body list={list} />
     </Sheet>
   );
@@ -27,18 +28,37 @@ function Body({ list }: { list: PlaceList | null }) {
   const close = useSheetClose();
   const actions = useOwnerActions();
   const places = usePlaces().data;
-  const went = useMemo(() => places?.filter((p) => p.status === "went") ?? [], [places]);
-  const [started] = useState(() => ({ name: list?.name ?? "", ids: list ? placesIn(list, went).map((p) => p.id) : [] }));
+  const all = useMemo(() => places ?? [], [places]);
+  const [started] = useState(() => ({ name: list?.name ?? "", ids: list ? placesIn(list, all).map((p) => p.id) : [] }));
   const [name, setName] = useState(started.name);
   const [ids, setIds] = useState(started.ids);
   // 行の並び。押しても行は動かさない（続けて押したとき、別の場所に当たらないように）。入っている場所が先頭
-  const [order, setOrder] = useState(() => [...started.ids, ...went.filter((p) => !started.ids.includes(p.id)).map((p) => p.id)]);
+  const [order, setOrder] = useState(() => [...started.ids, ...all.filter((p) => !started.ids.includes(p.id)).map((p) => p.id)]);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
-  const sorted = [...order.flatMap((id) => went.find((p) => p.id === id) ?? []), ...went.filter((p) => !order.includes(p.id))];
+  // 「新しい店を探して足す」。追加の画面はこの上に重なり、入力した名前や選んだ場所はそのまま残る。
+  // 閉じて戻ったら、その間にできた場所を選んだ状態にする
+  const adding = useParams().has("f");
+  const [before, setBefore] = useState<ReadonlySet<string> | null>(null);
+  if (before && !adding) {
+    const made = all.filter((p) => !before.has(p.id)).map((p) => p.id);
+    setBefore(null);
+    if (made.length > 0) {
+      setIds((chosen) => [...chosen, ...made.filter((id) => !chosen.includes(id))]);
+      // 行は、入っている場所を番号順に先頭へ集め、足した場所がその続きに見えるようにする
+      setOrder((rows) => [...new Set([...ids, ...made, ...rows])]);
+      setQuery("");
+    }
+  }
+  const findNew = () => {
+    setBefore(new Set(all.map((p) => p.id)));
+    openParams({ f: "new" });
+  };
+
+  const sorted = [...order.flatMap((id) => all.find((p) => p.id === id) ?? []), ...all.filter((p) => !order.includes(p.id))];
   const rows = applyFilter(sorted, { q: query, pref: "", area: [], genre: [], scene: [] });
   const changed = !sameValue({ name, ids }, started);
 
@@ -50,12 +70,12 @@ function Body({ list }: { list: PlaceList | null }) {
   const cancel = async () => {
     if (busyRef.current || asking.current) return;
     asking.current = true;
-    const ok = !changed || (await confirmAction("変更を保存せずに閉じますか？", undefined, "保存せずに閉じる", true));
+    const ok = !changed || (await confirmAction(t.listEditor.leaveTitle, undefined, t.listEditor.leave, true));
     asking.current = false;
     if (ok) leave();
   };
   useLeaveGuard(changed || busy, () => void cancel());
-  useEscape(() => void cancel());
+  useEscape(() => void cancel(), !adding);
 
   /** 通信の間は二重に押せない。うまくいったら閉じる */
   const run = async (work: () => Promise<string>) => {
@@ -90,15 +110,15 @@ function Body({ list }: { list: PlaceList | null }) {
       // 変えた項目だけ送る（名前だけ直したときに、ほかで足した場所を消さない）
       const saved = list ? await ownerApi.patchList(list.id, patch) : await create({ name: name.trim(), placeIds: ids });
       await actions.changeLists((all) => (list ? all.map((l) => (l.id === saved.id ? saved : l)) : [saved, ...all.filter((l) => l.id !== saved.id)]));
-      return list ? "保存しました" : "リストを作りました";
+      return list ? t.saved : t.listEditor.made;
     });
 
   const remove = async () => {
-    if (!list || !(await confirmAction(`「${list.name}」を削除しますか？`, "消えるのはリストだけです。中の場所と写真は残ります。", "リストを削除する", true))) return;
+    if (!list || !(await confirmAction(t.listEditor.deleteTitle(list.name), t.listEditor.deleteBody, t.listEditor.deleteConfirm, true))) return;
     void run(async () => {
       await ownerApi.deleteList(list.id);
       await actions.changeLists((all) => all.filter((l) => l.id !== list.id));
-      return "リストを削除しました";
+      return t.listEditor.deleted;
     });
   };
 
@@ -115,23 +135,27 @@ function Body({ list }: { list: PlaceList | null }) {
     <div className="flow">
       <header className="flow-head">
         <span className="icon-btn-spacer" />
-        <h2 className="flow-title">{list ? "リストを編集" : "リストを作る"}</h2>
-        <button type="button" className="icon-btn" aria-label="閉じる" onClick={() => void cancel()}>
+        <h2 className="flow-title">{list ? t.listEditor.editTitle : t.listEditor.newTitle}</h2>
+        <button type="button" className="icon-btn" aria-label={t.close} onClick={() => void cancel()}>
           <IconClose />
         </button>
       </header>
       <div className="flow-body">
         <label className="field-label" htmlFor="l-name">
-          リストの名前
+          {t.listEditor.name}
         </label>
-        <input id="l-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="東京のお店" autoComplete="off" enterKeyHint="done" />
-        <p className="hint">友達に公開した場所が1つでも入ると、この名前も友達に見えます。</p>
+        <input id="l-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={t.listEditor.namePlaceholder} autoComplete="off" enterKeyHint="done" />
+        <p className="hint">{t.listEditor.nameHint}</p>
 
         <section className="field">
-          <h3 className="field-label">入れる場所</h3>
-          <p className="hint pick-hint">{went.length === 0 ? "行った場所を追加すると、ここから選べます。" : "押した順に番号が付きます。↑ で順番を上げられます。"}</p>
-          {went.length > SEARCH_FROM && (
-            <input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="店名・タグで探す" aria-label="場所を探す" autoComplete="off" />
+          <h3 className="field-label">{t.listEditor.places}</h3>
+          <p className="hint pick-hint">{all.length === 0 ? t.listEditor.noPlaces : t.listEditor.orderHint}</p>
+          <button type="button" className="btn btn-soft btn-block pick-new" onClick={findNew} disabled={busy}>
+            <IconPlus size={18} />
+            {t.listEditor.findNew}
+          </button>
+          {all.length > SEARCH_FROM && (
+            <input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.listEditor.search} aria-label={t.home.searchLabel} autoComplete="off" />
           )}
           <ul className="pick">
             {rows.map((p) => {
@@ -141,10 +165,16 @@ function Body({ list }: { list: PlaceList | null }) {
                   <button type="button" className="pick-hit" aria-pressed={n > 0} onClick={() => toggle(p.id)}>
                     <span className="pick-circle">{n > 0 && n}</span>
                     <PlaceThumb place={p} photoUrl={ownerApi.photoUrl} className="pick-thumb" />
-                    <span className="pick-name">{p.name}</span>
+                    <span className="pick-name">
+                      {p.name}
+                      <span className={`brow-status brow-${isWant(p) ? "want" : "went"} pick-status`}>
+                        {isWant(p) ? <IconBookmark size={13} /> : <IconCheck size={13} />}
+                        {isWant(p) ? t.want : t.went}
+                      </span>
+                    </span>
                   </button>
                   {n > 1 && (
-                    <button type="button" className="icon-btn" aria-label={`${p.name}の順番を1つ上げる`} onClick={() => moveUp(p.id)}>
+                    <button type="button" className="icon-btn" aria-label={t.listEditor.moveUp(p.name)} onClick={() => moveUp(p.id)}>
                       <IconUp size={20} />
                     </button>
                   )}
@@ -152,13 +182,13 @@ function Body({ list }: { list: PlaceList | null }) {
               );
             })}
           </ul>
-          {went.length > 0 && rows.length === 0 && <p className="hint">見つかりません</p>}
+          {all.length > 0 && rows.length === 0 && <p className="hint">{t.listEditor.none}</p>}
         </section>
 
         {list && (
           <button type="button" className="btn btn-danger-quiet btn-block" onClick={() => void remove()} disabled={busy}>
             <IconTrash size={18} />
-            このリストを削除
+            {t.listEditor.delete}
           </button>
         )}
       </div>
@@ -170,7 +200,7 @@ function Body({ list }: { list: PlaceList | null }) {
         )}
         <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => void save()} disabled={busy || !name.trim() || !changed}>
           {busy && <Spinner />}
-          {list ? "変更を保存" : "リストを作る"}
+          {list ? t.saveChanges : t.listEditor.newTitle}
         </button>
       </footer>
     </div>

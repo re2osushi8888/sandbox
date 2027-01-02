@@ -1,5 +1,6 @@
 import { type ClipboardEvent, type FormEvent, type ReactNode, useRef, useState } from "react";
 import type { PlaceCandidate } from "../../shared/types";
+import { currentLang, type Lang, t } from "../i18n";
 import { ApiFailure, messageOf } from "../lib/api";
 import { IconChevron, IconSearch } from "./icons";
 import { Spinner } from "./parts";
@@ -20,9 +21,9 @@ const linkIn = (text: string) => /https?:\/\/\S+/.exec(text)?.[0];
 
 /** 店名か Google マップのリンクで探す。入力中は探さず、送信したときとリンクを貼ったときだけ検索する（検索元の利用条件のため）。
  * リンクは場所が1つに決まるので、候補を出さずにそのまま選ぶ */
-export function PlaceSearch({ search, onPick, initialQuery = "", onQueryChange, placeholder = "店名、または地図のリンク", children, autoFocus }: Props) {
+export function PlaceSearch({ search, onPick, initialQuery = "", onQueryChange, placeholder = t.search.placeholder, children, autoFocus }: Props) {
   const [q, setQ] = useState(initialQuery);
-  const [state, setState] = useState<{ kind: "idle" } | { kind: "busy" } | { kind: "done"; results: PlaceCandidate[]; query: string } | { kind: "error"; message: string; retryable: boolean }>({ kind: "idle" });
+  const [state, setState] = useState<{ kind: "idle" } | { kind: "busy" } | { kind: "done"; results: PlaceCandidate[]; query: string } | { kind: "error"; error: unknown; lang: Lang; retryable: boolean }>({ kind: "idle" });
   const seq = useRef(0);
 
   const submit = (e: FormEvent) => {
@@ -54,7 +55,7 @@ export function PlaceSearch({ search, onPick, initialQuery = "", onQueryChange, 
     } catch (error) {
       if (mine !== seq.current) return;
       const status = error instanceof ApiFailure ? error.status : 0;
-      setState({ kind: "error", message: messageOf(error), retryable: status === 0 || status >= 500 });
+      setState({ kind: "error", error, lang: currentLang(), retryable: status === 0 || status >= 500 });
     }
   };
 
@@ -74,7 +75,7 @@ export function PlaceSearch({ search, onPick, initialQuery = "", onQueryChange, 
             onPaste={onPaste}
             placeholder={placeholder}
             enterKeyHint="search"
-            aria-label="店名またはリンク"
+            aria-label={t.search.label}
             autoComplete="off"
             autoCapitalize="off"
             autoCorrect="off"
@@ -84,22 +85,23 @@ export function PlaceSearch({ search, onPick, initialQuery = "", onQueryChange, 
           />
         </label>
         <button type="submit" className="btn btn-primary" disabled={!q.trim() || state.kind === "busy"}>
-          探す
+          {t.search.go}
         </button>
       </form>
-      <p className="hint">Google マップのリンクは、貼るだけで読み取ります。</p>
+      <p className="hint">{t.search.hint}</p>
 
       {state.kind === "busy" && (
         <div className="psearch-status" role="status">
-          <Spinner /> 探しています…
+          <Spinner /> {t.search.busy}
         </div>
       )}
-      {state.kind === "error" && (
+      {/* サーバーの文は頼んだときの言語なので、言語を替えたら消す */}
+      {state.kind === "error" && state.lang === currentLang() && (
         <div className="inline-error" role="alert">
-          {state.message}
+          {messageOf(state.error)}
           {state.retryable && (
             <button type="button" className="link-btn" onClick={(e) => submit(e as unknown as FormEvent)}>
-              もう一度
+              {t.search.again}
             </button>
           )}
         </div>
@@ -108,16 +110,16 @@ export function PlaceSearch({ search, onPick, initialQuery = "", onQueryChange, 
         <>
           {state.results.length === 0 ? (
             <div className="inline-note" role="status">
-              「{state.query}」は見つかりませんでした。
+              {t.search.none(state.query)}
             </div>
           ) : (
-            <ul className="rows" aria-label="検索結果">
+            <ul className="rows" aria-label={t.search.results}>
               {state.results.map((c, i) => (
                 <li key={`${c.lat},${c.lon},${i}`}>
                   <button type="button" className="row row-result" onClick={() => onPick(c)}>
                     <span className="row-col">
                       <span className="row-main">{c.name}</span>
-                      <span className="row-sub">{[c.area, c.address].filter(Boolean).join(" ・ ")}</span>
+                      <span className="row-sub">{[c.area, c.address].filter(Boolean).join(t.separator)}</span>
                     </span>
                     <IconChevron size={18} className="row-chev" />
                   </button>

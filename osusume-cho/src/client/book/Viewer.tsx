@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { PhotoUrl } from "../lib/api";
 import { useEffect, useRef, useState } from "react";
 import { IconClose } from "../ui/icons";
@@ -16,7 +17,7 @@ function Inner({ ids, start, photoUrl, name }: { ids: string[]; start: number; p
   return (
     <div className="viewer">
       <div className="viewer-bar">
-        <button type="button" className="icon-btn icon-btn-dark" onClick={close} aria-label="閉じる">
+        <button type="button" className="icon-btn icon-btn-dark" onClick={close} aria-label={t.close}>
           <IconClose />
         </button>
         <span className="viewer-count" aria-live="polite">
@@ -26,7 +27,7 @@ function Inner({ ids, start, photoUrl, name }: { ids: string[]; start: number; p
       <div ref={scroller} className="viewer-scroll" data-no-swipe onScroll={(e) => setIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
         {ids.map((id, i) => (
           <div key={id} className="viewer-slide" role="presentation" onClick={close}>
-            <img src={photoUrl(id)} alt={`${name}の写真 ${i + 1}`} draggable={false} />
+            <img src={photoUrl(id)} alt={t.detail.photoOf(name, i + 1)} draggable={false} />
           </div>
         ))}
       </div>
@@ -36,7 +37,7 @@ function Inner({ ids, start, photoUrl, name }: { ids: string[]; start: number; p
 
 export function Viewer(props: { ids: string[]; start: number; photoUrl: PhotoUrl; name: string; onClose: () => void }) {
   return (
-    <Sheet variant="full" label="写真" onClose={props.onClose} swipeToClose={false} className="viewer-sheet">
+    <Sheet variant="full" label={t.photo} onClose={props.onClose} swipeToClose={false} className="viewer-sheet">
       <Inner {...props} />
     </Sheet>
   );

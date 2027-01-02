@@ -1,24 +1,27 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { areaCandidates } from "../../shared/region";
-import type { NewPlace, OwnerPlace, PlaceCandidate, PlaceList, PlacePatch } from "../../shared/types";
+import type { NewPlace, OwnerPlace, PlaceCandidate, PlacePatch } from "../../shared/types";
+import { t } from "../i18n";
 import { messageOf, ownerApi } from "../lib/api";
-import { GENRE_SUGGESTIONS, SCENE_SUGGESTIONS } from "../lib/catalog";
 import { store } from "../lib/device";
 import { currentMonth } from "../lib/format";
 import { cacheEpoch } from "../lib/persist";
-import { closeParams, releaseLeaveGuard, setParams, useLeaveGuard } from "../lib/nav";
-import { choose, confirmAction, toast } from "../ui/feedback";
+import { ownerKeys, photoUsageOptions } from "../lib/queries";
+import { closeParams, openParams, releaseLeaveGuard, setParams, useLeaveGuard } from "../lib/nav";
+import { choose, confirmAction, toast, type ToastAction } from "../ui/feedback";
 import { IconBack, IconCamera, IconClose, IconPin, IconTrash } from "../ui/icons";
 import { PlaceSearch } from "../ui/PlaceSearch";
 import { Segmented, Spinner, TagChip } from "../ui/parts";
 import { Sheet, useEscape, useSheetClose } from "../ui/Sheet";
-import { clearUnfinished, type Draft, draftKey, initialDraft, listUnfinished, loadDraft, markUnfinished, NO_SPOT, startLists } from "./drafts";
+import { clearUnfinished, type Draft, draftKey, initialDraft, listUnfinished, loadDraft, markUnfinished, NO_SPOT } from "./drafts";
 import { adoptedPatch, buildPatch, type FlowMode, type FormState, loadedForm, sameValue } from "./formModel";
 import { matchAreas } from "./areas";
 import { PinStep } from "./PinStep";
 import { knownPeople, matchPeople } from "./people";
 import { usePhotoQueue } from "./photos";
-import { useFriends, useLists, useOwnerActions, usePlaces } from "./store";
+import { useSession } from "./session";
+import { useFriends, useOwnerActions, usePlaces } from "./store";
 
 // 追加・編集・「行った！」の画面。同じフォームを3つの入口で使う
 
@@ -26,7 +29,7 @@ export type { FlowMode } from "./formModel";
 
 export function PlaceFlow({ mode }: { mode: FlowMode }) {
   return (
-    <Sheet variant="full" label={mode.kind === "new" ? "場所を追加" : mode.kind === "went" ? "行った！" : "場所を編集"} onClose={() => closeParams({ f: null })} swipeToClose={false} className="flow-sheet">
+    <Sheet variant="full" label={mode.kind === "new" ? t.form.newTitle : mode.kind === "went" ? t.wentNow : t.form.editTitle} onClose={() => closeParams({ f: null })} swipeToClose={false} className="flow-sheet">
       <FlowBody mode={mode} />
     </Sheet>
   );
@@ -50,7 +53,6 @@ function FlowBody({ mode }: { mode: FlowMode }) {
 
   const meaningful =
     !sameValue(draft.form, draft.started) ||
-    !sameValue(draft.lists, startLists(mode)) ||
     photos.items.length > 0 || (mode.kind === "new" && (draft.query.trim() !== "" || !sameValue(draft.spot, NO_SPOT)));
   const key = draftKey(mode, draft.placeId);
   // 閉じ始めたら、もう下書きを書かない（閉じる途中に保存の遅れが走って、消した下書きが戻るのを防ぐ）
@@ -82,13 +84,13 @@ function FlowBody({ mode }: { mode: FlowMode }) {
       return closeFlow();
     }
     const pendingPhotos = photos.items.some((i) => i.status !== "done");
-    const saved = draft.placeId ? "保存した文章はそのまま残ります。" : "入力した文字は下書きに残せます。";
-    const message = pendingPhotos ? `${saved}選んだ写真は残りません。` : saved;
+    const saved = draft.placeId ? t.form.savedStays : t.form.draftStays;
+    const message = pendingPhotos ? saved + t.form.photosLost : saved;
     asking.current = true;
-    const answer = await choose("入力を途中でやめますか？", message, [
-      { label: "下書きを残して閉じる", value: "keep", tone: "primary" },
-      { label: "入力を捨てて閉じる", value: "discard", tone: "danger" },
-      { label: "続ける", value: "stay", tone: "plain" },
+    const answer = await choose(t.form.leaveTitle, message, [
+      { label: t.form.keepDraft, value: "keep", tone: "primary" },
+      { label: t.form.discard, value: "discard", tone: "danger" },
+      { label: t.form.stay, value: "stay", tone: "plain" },
     ]);
     asking.current = false;
     if (answer === null || answer === "stay") return;
@@ -105,11 +107,11 @@ function FlowBody({ mode }: { mode: FlowMode }) {
 
   // 保存の途中（await のあと）に呼ばれるので、描画時の draft は古い。作れた場所の id は ref で持つ
   const createdId = useRef<string | null>(null);
-  const finish = (message: string) => {
+  const finish = (message: string, action?: ToastAction) => {
     const id = createdId.current ?? draft.placeId;
     store.remove(draftKey(mode, id));
     if (id) clearUnfinished(id);
-    toast(message);
+    toast(message, "ok", action);
     closeFlow();
   };
 
@@ -124,7 +126,7 @@ function FlowBody({ mode }: { mode: FlowMode }) {
   /** 場所を選んだときに入れておくエリア。自分で使っている呼び名にそろえる */
   const areaFor = (spot: { lat: number; lon: number; address: string | null; area: string | null }) => areaCandidates(spot, places ?? [])[0] ?? "";
 
-  const title = mode.kind === "new" ? (draft.step === "form" ? "場所を追加" : "場所を探す") : mode.kind === "went" ? "行った！" : "場所を編集";
+  const title = mode.kind === "new" ? (draft.step === "form" ? t.form.newTitle : t.form.findTitle) : mode.kind === "went" ? t.wentNow : t.form.editTitle;
   const canBack = mode.kind === "new" && draft.step !== "find" && !draft.placeId;
   const waitingForOffers = mode.kind === "new" && unfinished.length > 0 && !places;
   const offer = offers[0];
@@ -141,44 +143,44 @@ function FlowBody({ mode }: { mode: FlowMode }) {
     <div className="flow" data-step={draft.step}>
       <header className="flow-head">
         {canBack && !offer ? (
-          <button type="button" className="icon-btn" aria-label="場所の選び直しにもどる" onClick={() => update({ step: "find" })}>
+          <button type="button" className="icon-btn" aria-label={t.form.backToFind} onClick={() => update({ step: "find" })}>
             <IconBack />
           </button>
         ) : (
           <span className="icon-btn-spacer" />
         )}
         <h2 className="flow-title">{title}</h2>
-        <button type="button" className="icon-btn" aria-label="閉じる" onClick={() => void leave()}>
+        <button type="button" className="icon-btn" aria-label={t.close} onClick={() => void leave()}>
           <IconClose />
         </button>
       </header>
 
       {waitingForOffers ? (
         <div className="flow-body">
-          <Spinner label="読み込んでいます" />
+          <Spinner label={t.form.loading} />
         </div>
       ) : offer ? (
         <div className="flow-body">
-          <div className="offer" role="group" aria-label="前回の続き">
-            <h3 className="offer-title">「{offer.name}」の続きがあります</h3>
-            <p className="offer-text">文章は保存できていますが、写真が送れていません。写真を足す続きを開きますか？</p>
+          <div className="offer" role="group" aria-label={t.form.unfinished}>
+            <h3 className="offer-title">{t.form.unfinishedTitle(offer.name)}</h3>
+            <p className="offer-text">{t.form.unfinishedBody}</p>
             <div className="btn-col">
               <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => setParams({ f: `e:${offer.placeId}` })}>
-                「{offer.name}」の続きを開く
+                {t.form.resume(offer.name)}
               </button>
               <button
                 type="button"
                 className="btn btn-danger-quiet btn-block"
                 onClick={async () => {
-                  if (!(await confirmAction(`「${offer.name}」の続きを捨てますか？`, "保存した場所はそのまま残ります。送れなかった写真と、書きかけの入力が消えます。", "捨てる", true))) return;
+                  if (!(await confirmAction(t.form.dropTitle(offer.name), t.form.dropBody, t.form.dropConfirm, true))) return;
                   clearUnfinished(offer.placeId);
                   setUnfinished((list) => list.filter((u) => u.placeId !== offer.placeId));
                 }}
               >
-                この続きは捨てる
+                {t.form.drop}
               </button>
               <button type="button" className="btn btn-plain btn-block" onClick={() => setUnfinished([])}>
-                新しい場所を追加する
+                {t.form.addNew}
               </button>
             </div>
           </div>
@@ -188,11 +190,11 @@ function FlowBody({ mode }: { mode: FlowMode }) {
           {restored && (
             <div className="banner" role="status">
               <span>
-                前回の入力の続きを開きました
-                {initial.conflicts.length > 0 && `（${initial.conflicts.join("・")}は、ほかでも変わっていましたが、入力した内容を残しています）`}
+                {t.form.restored}
+                {initial.conflicts.length > 0 && t.form.conflicts(initial.conflicts)}
               </span>
               <button type="button" className="link-btn" onClick={discardAll}>
-                最初からにする
+                {t.form.startOver}
               </button>
             </div>
           )}
@@ -257,8 +259,8 @@ function FindStep({ query, onQuery, onPick, onPin, onSkip }: { query: string; on
               <IconPin size={20} />
             </span>
             <span className="row-col">
-              <span className="row-main">地図でピンを置く</span>
-              <span className="row-sub">見つからない店や景色はここから</span>
+              <span className="row-main">{t.form.placePin}</span>
+              <span className="row-sub">{t.form.placePinHint}</span>
             </span>
           </button>
         </li>
@@ -268,8 +270,8 @@ function FindStep({ query, onQuery, onPick, onPin, onSkip }: { query: string; on
               <IconCamera size={20} />
             </span>
             <span className="row-col">
-              <span className="row-main">場所なしで進む</span>
-              <span className="row-sub">写真と一言だけ残します</span>
+              <span className="row-main">{t.form.skip}</span>
+              <span className="row-sub">{t.form.skipHint}</span>
             </span>
           </button>
         </li>
@@ -285,14 +287,13 @@ interface FormStepProps {
   setForm: (patch: Partial<FormState>) => void;
   update: (patch: Partial<Draft>) => void;
   onCreated: (place: OwnerPlace) => void;
-  onFinish: (message: string) => void;
+  onFinish: (message: string, action?: ToastAction) => void;
   onPickAgain: () => void;
 }
 
 const MAX_PHOTOS = 10;
 /** 一度に出す候補の数。残りは、名前を打つと出てくる */
 const MAX_PEOPLE = 8;
-const NO_LISTS: PlaceList[] = [];
 type Phase = "text" | "prepare" | "upload" | "publish";
 
 function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, onPickAgain }: FormStepProps) {
@@ -308,8 +309,8 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
   // サーバーにある場所。作れていれば、保存し直しても同じ場所を使う（新しく作り直さない）
-  const server = useRef<OwnerPlace | null>(existing ?? (draft.placeId ? (places?.find((p) => p.id === draft.placeId) ?? null) : null));
-  const [serverPlace, setServerPlace] = useState<OwnerPlace | null>(server.current);
+  const [serverPlace, setServerPlace] = useState<OwnerPlace | null>(() => existing ?? (draft.placeId ? (places?.find((p) => p.id === draft.placeId) ?? null) : null));
+  const server = useRef(serverPlace);
   const setServer = (place: OwnerPlace) => {
     server.current = place;
     setServerPlace(place);
@@ -319,13 +320,19 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
   const fileInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const went = form.status === "went";
-  const lists = useLists().data ?? NO_LISTS;
-  const isIn = (l: PlaceList) => serverPlace !== null && l.placeIds.includes(serverPlace.id);
-  const toggleList = (l: PlaceList) => {
-    const { [l.id]: chosen = isIn(l), ...rest } = draft.lists;
-    update({ lists: !chosen === isIn(l) ? rest : { ...rest, [l.id]: !chosen } });
-  };
-  const slots = MAX_PHOTOS - existingPhotos.length - photos.items.length;
+  const { me } = useSession();
+  const queryClient = useQueryClient();
+  const usage = useQuery(photoUsageOptions(me.id)).data;
+  const recount = () => void queryClient.invalidateQueries({ queryKey: ownerKeys.photoUsage(me.id) });
+  const sent = photos.items.filter((i) => i.status === "done").length;
+  // 送り終えた分は数え直しで残りから引かれるので、ここで引くのは、まだ送っていない分だけ
+  const left = usage ? Math.max(0, usage.left - (photos.items.length - sent)) : Infinity;
+  const placeSlots = MAX_PHOTOS - existingPhotos.length - photos.items.length;
+  const slots = usage?.storageFull ? 0 : Math.min(placeSlots, left);
+  const limitNote = usage?.storageFull ? t.form.photoStorageFull : left === 0 ? t.form.photosUsedUp : usage?.warn ? t.form.photosLeft(left) : null;
+  useEffect(() => {
+    void queryClient.invalidateQueries({ queryKey: ownerKeys.photoUsage(me.id) });
+  }, [queryClient, me.id, sent]);
   // 公開するつもりなのに、まだ友達に見えない（写真が送れていない、など）
   const stillPrivate = serverPlace !== null && went && form.visibility === "friends" && serverPlace.visibility !== "friends";
 
@@ -354,7 +361,7 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
   const pickFiles = (list: FileList | null) => {
     if (!list) return;
     const files = [...list].slice(0, Math.max(0, slots));
-    if (list.length > files.length) toast(`写真は1か所に${MAX_PHOTOS}枚までです`, "error");
+    if (list.length > files.length) toast(files.length === left ? t.form.photosUsedUp : t.form.tooManyPhotos(MAX_PHOTOS), "error");
     photos.add(files);
     if (fileInput.current) fileInput.current.value = "";
   };
@@ -380,10 +387,23 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
     return list.find((p) => p.name === name && p.createdAt >= since) ?? null;
   };
 
+  /** 入れたリストの名前。消されていれば null */
+  const addToList = async (placeId: string, listId: string): Promise<string | null> => {
+    const all = await ownerApi.lists();
+    const target = all.find((l) => l.id === listId);
+    if (!target) return null;
+    const saved = await ownerApi.setPlaceLists(
+      placeId,
+      all.filter((l) => l.id === listId || l.placeIds.includes(placeId)).map((l) => l.id),
+    );
+    await actions.changeLists(() => saved);
+    return target.name;
+  };
+
   const save = async () => {
     if (busyRef.current) return;
     if (!form.name.trim()) {
-      setError("店名を入力してください");
+      setError(t.form.nameRequired);
       nameInput.current?.focus();
       return;
     }
@@ -396,15 +416,15 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
       const current = server.current;
       const publishing = form.status === "went" && form.visibility === "friends" && current?.visibility !== "friends";
       if (publishing && !reminded.current) {
-        const answer = await choose("友達みんなに見えるようになります", "文章や写真に、人の名前や自宅の場所が入っていませんか？確かめてから公開してください。", [
-          { label: "確認した。公開する", value: "ok", tone: "primary" },
-          { label: "もう少し見直す", value: "no", tone: "plain" },
+        const answer = await choose(t.form.publishTitle, t.form.publishBody, [
+          { label: t.form.publish, value: "ok", tone: "primary" },
+          { label: t.form.review, value: "no", tone: "plain" },
         ]);
         if (answer !== "ok") return;
         reminded.current = true;
       }
       if (current?.status === "went" && current.visibility === "friends" && form.status === "want") {
-        if (!(await confirmAction("「行きたい」に戻しますか？", "友達からは見えなくなります。", "戻す"))) return;
+        if (!(await confirmAction(t.form.backToWantTitle, t.form.backToWantBody, t.form.backToWant))) return;
       }
 
       // 1. 場所（文字）を先に保存する。写真が失敗しても、文字は残る
@@ -438,14 +458,8 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
         }
       }
       await actions.upsertPlace(place);
-      if (place.status === "want") actions.refetchLists(); // 「行きたい」に戻すと、サーバーがリストから外す
-      else if (Object.keys(draft.lists).length > 0) {
-        const id = place.id;
-        const wanted = (await ownerApi.lists()).filter((l) => draft.lists[l.id] ?? l.placeIds.includes(id)).map((l) => l.id);
-        const saved = await ownerApi.setPlaceLists(id, wanted);
-        await actions.changeLists(() => saved);
-        update({ lists: {} });
-      }
+      // リストを開いたまま ＋ を押したときは、そのリストに入れる
+      const into = mode.kind === "new" && mode.listId ? await addToList(place.id, mode.listId) : null;
 
       // 2. 写真。縮小が終わるまで待ち、すべて送る。失敗した写真は 1 枚ずつ再送できる
       const toSend = photos.items.filter((i) => i.status !== "done").length;
@@ -472,11 +486,15 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
       }
 
       if (!allSent) return; // 送れなかった写真の案内は、下に出る（各写真の「再送」）
-      onFinish(form.status === "want" ? "「行きたい」に保存しました" : place.visibility === "friends" ? "友達に公開しました" : "保存しました");
+      const published = place.visibility === "friends";
+      const message = into ? (published ? t.form.publishedInto : t.form.savedInto)(into) : form.status === "want" ? t.form.savedWant : published ? t.form.published : t.saved;
+      // 追加のあとだけ、リストに入れる入口を出す（無視できる）。リストの編集から来たときは、編集の画面で入る
+      const id = place.id;
+      onFinish(message, mode.kind === "new" && !mode.pick ? { label: t.addToList, run: () => openParams({ la: id }) } : undefined);
     } catch (e) {
       // 通信が切れたときは、作れたかどうか分からない。次の保存でサーバーを確かめてから作る
       const notPublished = server.current !== null && form.status === "went" && form.visibility === "friends" && server.current.visibility !== "friends";
-      setError(`${messageOf(e)}${notPublished ? " まだ「自分だけ」のままで、友達には見えません。" : ""}`);
+      setError(`${messageOf(e)}${notPublished ? t.form.notPublished : ""}`);
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -486,12 +504,12 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
 
   const remove = async () => {
     if (!existing) return;
-    if (!(await confirmAction(`「${existing.name}」を削除しますか？`, "写真もいっしょに消えます。元には戻せません。", "削除する", true))) return;
+    if (!(await confirmAction(t.form.deleteTitle(existing.name), t.form.deleteBody, t.form.deleteConfirm, true))) return;
     setBusy(true);
     try {
       await ownerApi.deletePlace(existing.id);
       await actions.removePlace(existing.id);
-      onFinish("削除しました");
+      onFinish(t.form.deleted);
     } catch (e) {
       setError(messageOf(e));
       setBusy(false);
@@ -499,10 +517,11 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
   };
 
   const removeExisting = async (id: string) => {
-    if (!(await confirmAction("この写真を削除しますか？", "元には戻せません。", "削除する", true))) return;
+    if (!(await confirmAction(t.form.deletePhotoTitle, t.cannotUndo, t.form.deleteConfirm, true))) return;
     try {
       await ownerApi.deletePhoto(id);
       setExistingPhotos((l) => l.filter((x) => x !== id));
+      recount();
       if (server.current) {
         const next = { ...server.current, photoIds: server.current.photoIds.filter((x) => x !== id) };
         setServer(next);
@@ -528,13 +547,13 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
   const unsent = photos.items.filter((i) => i.status === "ready" || i.status === "uploading").length;
   const progress =
     phase === "prepare"
-      ? `写真を準備しています（${Math.max(0, photoTotal - working)}/${photoTotal}）`
+      ? t.form.preparing(Math.max(0, photoTotal - working), photoTotal)
       : phase === "upload"
-        ? `写真を送っています（${Math.max(0, photoTotal - unsent)}/${photoTotal}）`
+        ? t.form.uploading(Math.max(0, photoTotal - unsent), photoTotal)
         : phase === "publish"
-          ? "公開しています…"
-          : "保存しています…";
-  const saveLabel = busy ? progress : failed || (draft.placeId && mode.kind === "new") ? "続きを保存" : mode.kind === "went" ? "行ったことにして保存" : mode.kind === "edit" ? "変更を保存" : "保存する";
+          ? t.form.publishing
+          : t.form.saving;
+  const saveLabel = busy ? progress : failed || (draft.placeId && mode.kind === "new") ? t.form.saveRest : mode.kind === "went" ? t.form.saveWent : mode.kind === "edit" ? t.saveChanges : t.form.save;
 
   return (
     <>
@@ -545,14 +564,14 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
           </span>
           <div className="spot-main">
             <label className="field-label" htmlFor="f-name">
-              店名・場所の名前
+              {t.form.name}
             </label>
-            <input id="f-name" ref={nameInput} className="input" value={form.name} onChange={(e) => setForm({ name: e.target.value })} maxLength={100} placeholder="名前を入れてください" autoComplete="off" enterKeyHint="next" />
+            <input id="f-name" ref={nameInput} className="input" value={form.name} onChange={(e) => setForm({ name: e.target.value })} maxLength={100} placeholder={t.form.namePlaceholder} autoComplete="off" enterKeyHint="next" />
             <p className="spot-sub">
-              {spot.lat === null ? "場所なし（あとから編集で足せます）" : spot.address || "地図で選んだ位置"}
+              {spot.lat === null ? t.form.noSpot : spot.address || t.form.pinned}
               {mode.kind === "new" && !draft.placeId && (
                 <button type="button" className="link-btn" onClick={onPickAgain}>
-                  選び直す
+                  {t.form.pickAgain}
                 </button>
               )}
             </p>
@@ -561,11 +580,11 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
 
         <section className="field">
           <label className="field-label" htmlFor="f-area">
-            エリア
+            {t.form.area}
           </label>
-          <input id="f-area" className="input" value={form.area} onChange={(e) => setForm({ area: e.target.value })} maxLength={100} placeholder="渋谷、箱根など、いつもの呼び方" autoComplete="off" />
+          <input id="f-area" className="input" value={form.area} onChange={(e) => setForm({ area: e.target.value })} maxLength={100} placeholder={t.form.areaPlaceholder} autoComplete="off" />
           {areas.length > 0 && (
-            <div className="chips chips-wrap field-chips" role="group" aria-label="エリアの候補">
+            <div className="chips chips-wrap field-chips" role="group" aria-label={t.form.areaChoices}>
               {areas.map((name) => (
                 <TagChip key={name} name={name} selected={name === form.area.trim()} onClick={() => setForm({ area: name === form.area.trim() ? "" : name })} />
               ))}
@@ -574,23 +593,23 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
         </section>
 
         <section className="field">
-          <div className="status-toggle" role="radiogroup" aria-label="状態">
+          <div className="status-toggle" role="radiogroup" aria-label={t.form.status}>
             <button type="button" role="radio" aria-checked={went} data-on={went} onClick={() => setForm({ status: "went" })}>
-              行った
+              {t.went}
             </button>
             <button type="button" role="radio" aria-checked={!went} data-on={!went} onClick={() => setForm({ status: "want" })}>
-              行きたい
+              {t.want}
             </button>
           </div>
         </section>
 
         <section className="field">
-          <h3 className="field-label">写真 {existingPhotos.length + photos.items.length > 0 && <span className="muted">{existingPhotos.length + photos.items.length}/{MAX_PHOTOS}</span>}</h3>
+          <h3 className="field-label">{t.form.photos} {existingPhotos.length + photos.items.length > 0 && <span className="muted">{existingPhotos.length + photos.items.length}/{MAX_PHOTOS}</span>}</h3>
           <div className="ptiles">
             {existingPhotos.map((id) => (
               <div key={id} className="ptile">
                 <img src={ownerApi.photoUrl(id, "small")} alt="" loading="lazy" decoding="async" />
-                <button type="button" className="ptile-x" aria-label="この写真を削除" onClick={() => removeExisting(id)}>
+                <button type="button" className="ptile-x" aria-label={t.form.deletePhoto} onClick={() => removeExisting(id)}>
                   <IconClose size={14} />
                 </button>
               </div>
@@ -600,25 +619,25 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
                 {it.thumbUrl ? <img src={it.thumbUrl} alt="" /> : <span className="ptile-wait" />}
                 {it.status === "processing" && (
                   <span className="ptile-over">
-                    <Spinner label="写真を準備しています" />
+                    <Spinner label={t.form.photoPreparing} />
                   </span>
                 )}
                 {it.status === "uploading" && (
-                  <span className="ptile-over" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(it.progress * 100)} aria-label="写真を送っています">
+                  <span className="ptile-over" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(it.progress * 100)} aria-label={t.form.photoUploading}>
                     <span className="ptile-bar">
                       <i style={{ width: `${Math.max(8, it.progress * 100)}%` }} />
                     </span>
                   </span>
                 )}
-                {it.status === "done" && <span className="ptile-done">送信済み</span>}
+                {it.status === "done" && <span className="ptile-done">{t.form.photoSent}</span>}
                 {it.status === "error" && (
-                  <button type="button" className="ptile-over ptile-retry" onClick={() => void retryPhoto(it.key)} disabled={busy} aria-label={`${it.message ?? "失敗しました"}。再送する`}>
-                    <b>再送</b>
-                    <small>{it.stage === "process" ? "読めません" : "送れません"}</small>
+                  <button type="button" className="ptile-over ptile-retry" onClick={() => void retryPhoto(it.key)} disabled={busy} aria-label={t.form.retryLabel(it.message ?? t.form.photoFailed)}>
+                    <b>{t.form.retry}</b>
+                    <small>{it.stage === "process" ? t.form.unreadable : t.form.unsendable}</small>
                   </button>
                 )}
                 {it.status !== "done" && it.status !== "uploading" && (
-                  <button type="button" className="ptile-x" aria-label="この写真を外す" onClick={() => photos.remove(it.key)}>
+                  <button type="button" className="ptile-x" aria-label={t.form.dropPhoto} onClick={() => photos.remove(it.key)}>
                     <IconClose size={14} />
                   </button>
                 )}
@@ -627,38 +646,43 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
             {slots > 0 && (
               <button type="button" className="ptile ptile-add" onClick={() => fileInput.current?.click()} disabled={busy}>
                 <IconCamera size={26} />
-                <span>写真を追加</span>
+                <span>{t.form.addPhoto}</span>
               </button>
             )}
           </div>
           <input ref={fileInput} className="visually-hidden" type="file" accept="image/*" multiple onChange={(e) => pickFiles(e.target.files)} tabIndex={-1} aria-hidden="true" data-testid="photo-input" />
-          <p className="hint">端末で縮小して送ります。撮影場所の情報は送りません。</p>
+          {limitNote && (
+            <p className="hint photo-limit" role="status">
+              {limitNote}
+            </p>
+          )}
+          <p className="hint">{t.form.photoHint}</p>
         </section>
 
         {went ? (
           <section className="field">
             <label className="field-label" htmlFor="f-note">
-              おすすめの一言
+              {t.form.note}
             </label>
             {mode.kind === "went" && (mode.place.reason || mode.place.sourceName) && (
               <div className="reason reason-ref">
-                <p className="reason-by">{mode.place.sourceName ? `${mode.place.sourceName}さんのおすすめ（参考）` : "気になった理由（参考）"}</p>
+                <p className="reason-by">{mode.place.sourceName ? t.form.fromForReference(mode.place.sourceName) : t.form.reasonForReference}</p>
                 {mode.place.reason && <p className="reason-text">{mode.place.reason}</p>}
               </div>
             )}
-            <textarea id="f-note" className="input textarea" rows={3} value={form.note} onChange={(e) => setForm({ note: e.target.value })} maxLength={2000} placeholder="どこがよかった？ 友達に見えるのはこの一言です" />
+            <textarea id="f-note" className="input textarea" rows={3} value={form.note} onChange={(e) => setForm({ note: e.target.value })} maxLength={2000} placeholder={t.form.notePlaceholder} />
           </section>
         ) : (
           <section className="field">
             <label className="field-label" htmlFor="f-reason">
-              気になった理由
+              {t.form.reason}
             </label>
-            <textarea id="f-reason" className="input textarea" rows={3} value={form.reason} onChange={(e) => setForm({ reason: e.target.value })} maxLength={2000} placeholder="見かけた、友達が言っていた、など" />
+            <textarea id="f-reason" className="input textarea" rows={3} value={form.reason} onChange={(e) => setForm({ reason: e.target.value })} maxLength={2000} placeholder={t.form.reasonPlaceholder} />
             <label className="field-label field-gap" htmlFor="f-source">
-              教えてくれた人
+              {t.form.source}
             </label>
-            <input id="f-source" className="input" value={form.sourceName} onChange={(e) => setForm({ sourceName: e.target.value })} maxLength={100} placeholder="名前を入力、または下から選ぶ" autoComplete="off" />
-            <div className="chips chips-wrap field-chips" role="group" aria-label="教えてくれた人の候補">
+            <input id="f-source" className="input" value={form.sourceName} onChange={(e) => setForm({ sourceName: e.target.value })} maxLength={100} placeholder={t.form.sourcePlaceholder} autoComplete="off" />
+            <div className="chips chips-wrap field-chips" role="group" aria-label={t.form.sourceChoices}>
               {people.slice(0, MAX_PEOPLE).map((name) => (
                 <TagChip key={name} name={name} selected={name === form.sourceName.trim()} onClick={() => setForm({ sourceName: name === form.sourceName.trim() ? "" : name })} />
               ))}
@@ -667,54 +691,43 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
         )}
 
         <section className="field">
-          <h3 className="field-label">ジャンル</h3>
-          <TagPicker kind="genre" selected={form.genre} suggestions={GENRE_SUGGESTIONS} used={used.genre} onChange={(genre) => setForm({ genre })} />
-          <h3 className="field-label field-gap">シーン</h3>
-          <TagPicker kind="scene" selected={form.scene} suggestions={SCENE_SUGGESTIONS} used={used.scene} onChange={(scene) => setForm({ scene })} />
+          <h3 className="field-label">{t.form.genre}</h3>
+          <TagPicker kind="genre" selected={form.genre} suggestions={t.genreSuggestions} used={used.genre} onChange={(genre) => setForm({ genre })} />
+          <h3 className="field-label field-gap">{t.form.scene}</h3>
+          <TagPicker kind="scene" selected={form.scene} suggestions={t.sceneSuggestions} used={used.scene} onChange={(scene) => setForm({ scene })} />
         </section>
-
-        {went && lists.length > 0 && (
-          <section className="field">
-            <h3 className="field-label">リスト</h3>
-            <div className="chips chips-wrap">
-              {lists.map((l) => (
-                <TagChip key={l.id} name={l.name} selected={draft.lists[l.id] ?? isIn(l)} onClick={() => toggleList(l)} />
-              ))}
-            </div>
-          </section>
-        )}
 
         {went && (
           <>
             <section className="field">
               <label className="field-label" htmlFor="f-month">
-                行った月
+                {t.form.month}
               </label>
               <input id="f-month" className="input input-month" type="month" value={form.visitedMonth} max={currentMonth()} onChange={(e) => setForm({ visitedMonth: e.target.value })} />
             </section>
             <section className="field">
-              <h3 className="field-label">公開</h3>
+              <h3 className="field-label">{t.form.visibility}</h3>
               <Segmented
-                label="公開範囲"
+                label={t.form.visibilityLabel}
                 className="segmented-wide"
                 value={form.visibility}
                 onChange={(visibility) => setForm({ visibility })}
                 options={[
-                  { value: "private", label: "自分だけ" },
-                  { value: "friends", label: "友達みんな" },
+                  { value: "private", label: t.onlyMe },
+                  { value: "friends", label: t.allFriends },
                 ]}
               />
-              <p className="hint">{form.visibility === "friends" ? "友達リンクから、写真・一言・タグ・場所と、入れたリストの名前が見えます。住所は市区町村まで見えます。" : "自分にだけ見えます。あとから公開できます。"}</p>
+              <p className="hint">{form.visibility === "friends" ? t.form.friendsHint : t.form.privateHint}</p>
             </section>
           </>
         )}
 
-        {!went && <p className="hint">「行きたい」はいつも自分だけに見えます。</p>}
+        {!went && <p className="hint">{t.form.wantHint}</p>}
 
         {existing && (
           <button type="button" className="btn btn-danger-quiet btn-block" onClick={remove} disabled={busy}>
             <IconTrash size={18} />
-            この場所を削除
+            {t.form.delete}
           </button>
         )}
       </div>
@@ -722,9 +735,7 @@ function FormStep({ mode, draft, photos, setForm, update, onCreated, onFinish, o
       <footer className="flow-foot">
         {failed && !busy && (
           <p className="inline-error" role="alert">
-            送れなかった写真が{failedPhotos.length}枚あります{failedPhotos[0]?.message ? `（${failedPhotos[0].message}）` : ""}。文章は保存できています。
-            {stillPrivate && "公開はまだです。いまは「自分だけ」のままで、友達には見えません。"}
-            写真の「再送」で 1 枚ずつやり直せます。
+            {t.form.unsent(failedPhotos.length, failedPhotos[0]?.message, stillPrivate)}
           </p>
         )}
         {error && (
@@ -765,7 +776,7 @@ function TagPicker({ kind, selected, suggestions, used, onChange }: { kind: "gen
         ))}
         {everything.length > shown.length && (
           <button type="button" className="chip chip-more" onClick={() => setAll(true)}>
-            <span className="chip-body">ほか {everything.length - shown.length}個を見る</span>
+            <span className="chip-body">{t.form.moreTags(everything.length - shown.length)}</span>
           </button>
         )}
       </div>
@@ -781,16 +792,16 @@ function TagPicker({ kind, selected, suggestions, used, onChange }: { kind: "gen
             }
           }}
           maxLength={20}
-          placeholder={kind === "genre" ? "新しいジャンルを入力" : "新しいシーンを入力"}
-          aria-label={kind === "genre" ? "新しいジャンルのタグ" : "新しいシーンのタグ"}
+          placeholder={kind === "genre" ? t.form.newGenre : t.form.newScene}
+          aria-label={kind === "genre" ? t.form.newGenreLabel : t.form.newSceneLabel}
           enterKeyHint="done"
           autoComplete="off"
         />
         <button type="button" className="btn btn-soft" onClick={add} disabled={!text.trim() || full}>
-          追加
+          {t.form.addTag}
         </button>
       </div>
-      {full && <p className="hint">1種類に付けられるタグは10個までです。</p>}
+      {full && <p className="hint">{t.form.tagsFull}</p>}
     </div>
   );
 }

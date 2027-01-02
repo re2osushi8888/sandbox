@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
-  <rect width="180" height="180" fill="#e5482d"/>
-  <path d="M90 28c-24.3 0-44 19.2-44 42.9 0 31.3 36 69.2 41.4 74.7a3.7 3.7 0 0 0 5.2 0C97.9 140.100 134 102.200 134 70.900 134 47.200 114.300 28 90 28Z" fill="#fff"/>
-  <path d="M90 90.500s-17.500-10.400-17.500-22.200c0-6.500 5-11.300 10.800-11.300 3.100 0 5.600 1.400 6.700 3.600 1.100-2.200 3.600-3.600 6.700-3.600 5.800 0 10.800 4.800 10.800 11.300C107.500 80.100 90 90.500 90 90.500Z" fill="#e5482d"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180"><rect width="180" height="180" fill="#ffc933"/><path d="M-5 150Q60 162 96 124T190 90" fill="none" stroke="#fff" stroke-width="16"/><g transform="translate(56 148) scale(1.12)"><path d="M0 0C-7-14-30-32-30-56a30 30 0 0 1 60 0C30-32 7-14 0 0Z" fill="#0b7570" stroke="#fff" stroke-width="9.821428571428571" paint-order="stroke" stroke-linejoin="round"/><path d="M-12-57l8 9 16-18" fill="none" stroke="#fff" stroke-width="7.500" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(125 118) scale(1.12)"><path d="M0 0C-7-14-30-32-30-56a30 30 0 0 1 60 0C30-32 7-14 0 0Z" fill="#7045af" stroke="#fff" stroke-width="9.821428571428571" paint-order="stroke" stroke-linejoin="round"/><path d="M-10-71H10v30L0-49l-10 8z" fill="#fff"/></g></svg>

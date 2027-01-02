@@ -28,6 +28,20 @@ const GENRE: Record<string, string> = {
   うどん: "🍲",
   本屋: "📚",
   ホテル: "🛏️",
+  // 英語の画面で候補に出すタグ（i18n/en.ts の genreSuggestions）
+  Cafe: "☕",
+  Lunch: "🍽️",
+  Ramen: "🍜",
+  Izakaya: "🏮",
+  Bar: "🍸",
+  Sweets: "🍰",
+  Bakery: "🥐",
+  Park: "🌳",
+  View: "🌇",
+  Museum: "🖼️",
+  Onsen: "♨️",
+  Shopping: "🛍️",
+  "Shrine & temple": "⛩️",
 };
 
 const SCENE: Record<string, string> = {
@@ -47,10 +61,16 @@ const SCENE: Record<string, string> = {
   朝ごはん: "🍳",
   朝: "🌅",
   夕日: "🌇",
+  // 同じく sceneSuggestions
+  Solo: "🚶",
+  Date: "💕",
+  "With friends": "👫",
+  "With kids": "🍼",
+  Quiet: "🤫",
+  Work: "💻",
+  Night: "🌙",
+  "Rainy day": "☔",
 };
-
-export const GENRE_SUGGESTIONS = ["カフェ", "ランチ", "ラーメン", "居酒屋", "バー", "スイーツ", "パン", "公園", "景色", "美術館", "温泉", "買い物", "神社・お寺"];
-export const SCENE_SUGGESTIONS = ["一人で", "デート", "友達と", "子連れ", "静か", "作業", "夜", "雨の日"];
 
 export const tagEmoji = (kind: TagKind, name: string): string | undefined =>
   // ジャンルとシーンで同じ名前（夜景など）を付けても見つかるように、もう一方も見る

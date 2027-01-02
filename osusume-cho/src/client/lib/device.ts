@@ -32,6 +32,19 @@ export async function copyText(text: string): Promise<boolean> {
   return ok;
 }
 
+/** まだ届いていない文字をコピーする。失敗しても、届くのは呼んだ側で待つ */
+export async function copyLater(text: Promise<string>): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.write && typeof ClipboardItem === "function" && window.isSecureContext) {
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then((value) => new Blob([value], { type: "text/plain" })) })]);
+      return true;
+    }
+  } catch {
+    // 下の方法へ
+  }
+  return copyText(await text);
+}
+
 /** 共有シートを出せたら true。キャンセルも true（失敗扱いにしない） */
 export async function shareLink(url: string, title: string, text?: string): Promise<boolean> {
   if (!canShare()) return false;

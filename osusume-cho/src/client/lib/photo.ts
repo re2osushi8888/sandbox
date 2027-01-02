@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+
 // 端末側で縮小して JPEG に描き直す。canvas に描くと撮影位置などの情報は残らず、HEIC も JPEG になる。
 // iPhone はメモリが少ないので、1枚ずつ処理して、終わるたびに canvas と画像を手放す
 
@@ -36,7 +38,7 @@ async function decode(file: File): Promise<{ source: CanvasImageSource; width: n
     await img.decode();
   } catch {
     URL.revokeObjectURL(url);
-    throw new Error("この写真は読み込めませんでした");
+    throw new Error(t.errors.photoUnreadable);
   }
   return {
     source: img,
@@ -57,13 +59,13 @@ async function resize(file: File): Promise<Processed> {
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("写真を処理できませんでした");
+    if (!ctx) throw new Error(t.errors.photoFailed);
     // 透明部分が黒くならないよう、白で塗ってから描く
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", QUALITY));
-    if (!blob) throw new Error("写真を処理できませんでした");
+    if (!blob) throw new Error(t.errors.photoFailed);
 
     // 小さな版は、読み込んだ画像から直接描く（1600px に縮めた絵を縮め直すより、細部が残る）
     const small = document.createElement("canvas");
@@ -72,12 +74,12 @@ async function resize(file: File): Promise<Processed> {
       small.width = Math.max(1, Math.round(width * k));
       small.height = Math.max(1, Math.round(height * k));
       const sctx = small.getContext("2d");
-      if (!sctx) throw new Error("写真を処理できませんでした");
+      if (!sctx) throw new Error(t.errors.photoFailed);
       sctx.fillStyle = "#fff";
       sctx.fillRect(0, 0, small.width, small.height);
       sctx.drawImage(source, 0, 0, small.width, small.height);
       const smallBlob = await new Promise<Blob | null>((resolve) => small.toBlob(resolve, "image/jpeg", SMALL_QUALITY));
-      if (!smallBlob) throw new Error("写真を処理できませんでした");
+      if (!smallBlob) throw new Error(t.errors.photoFailed);
 
       const tiny = document.createElement("canvas");
       try {

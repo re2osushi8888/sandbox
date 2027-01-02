@@ -1,5 +1,6 @@
 import type { Map as MlMap } from "maplibre-gl";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { t } from "../i18n";
 import { type AnyPlace, placeEmoji } from "../lib/filter";
 import { createMap, loadMapLibre, webglAvailable } from "../lib/maplibre";
 
@@ -39,5 +40,5 @@ export function MiniMap({ place }: { place: AnyPlace & { lat: number; lon: numbe
   }, [place.id, place.lat, place.lon]);
 
   if (failed) return null;
-  return <div ref={box} className="minimap" role="img" aria-label={`${place.name}の場所の地図`} />;
+  return <div ref={box} className="minimap" role="img" aria-label={t.detail.mapOf(place.name)} />;
 }

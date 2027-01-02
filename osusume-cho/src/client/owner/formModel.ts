@@ -1,11 +1,12 @@
 import type { OwnerPlace, PlacePatch, Tags } from "../../shared/types";
+import { t } from "../i18n";
 import { currentMonth } from "../lib/format";
 
 // 追加・編集・「行った！」のフォームの値と、サーバーへ送る差分
 
 export type FlowMode =
-  /** listId はリストを開いたまま ＋ を押したとき。そのリストを選んだ状態で始める */
-  | { kind: "new"; listId: string | null }
+  /** listId はリストを開いたまま ＋ を押したとき。作った場所をそのリストに入れる。pick はリストの編集から開いたとき（入れるのは編集の画面） */
+  | { kind: "new"; listId: string | null; pick?: true }
   | { kind: "edit"; place: OwnerPlace } | { kind: "went"; place: OwnerPlace };
 
 export interface FormState {
@@ -94,19 +95,6 @@ export function adoptedPatch(saved: OwnerPlace, form: FormState, spot: { lat: nu
   return patch;
 }
 
-const LABEL: Record<keyof FormState, string> = {
-  status: "状態",
-  name: "店名",
-  area: "エリア",
-  note: "一言",
-  reason: "気になった理由",
-  sourceName: "教えてくれた人",
-  genre: "ジャンル",
-  scene: "シーン",
-  visitedMonth: "行った月",
-  visibility: "公開範囲",
-};
-
 /**
  * 古い下書きを、いまのサーバーの値の上に重ねる。下書きを作ったときの値（savedLoaded）から変えた項目だけが、
  * 入力した内容として残る。触っていない項目はいまのサーバーの値に従う（古い値で戻さない）。
@@ -118,7 +106,7 @@ export function mergeForm(savedLoaded: FormState, saved: FormState, current: For
   for (const key of ["status", "name", "area", "note", "reason", "sourceName", "visitedMonth", "visibility"] as const) {
     if (saved[key] === savedLoaded[key]) continue;
     (form[key] as string) = saved[key];
-    if (current[key] !== savedLoaded[key] && current[key] !== saved[key]) conflicts.push(LABEL[key]);
+    if (current[key] !== savedLoaded[key] && current[key] !== saved[key]) conflicts.push(t.form.fields[key]);
   }
   for (const key of ["genre", "scene"] as const) {
     if (sameSet(saved[key], savedLoaded[key])) continue;

@@ -1,5 +1,7 @@
 import type { ExpressionSpecification, Map as MlMap, MapOptions } from "maplibre-gl";
 
+import { currentLang, type Lang } from "../i18n";
+
 // 地図は写真の画面より後で読む。最初の表示を軽くするため
 
 export const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
@@ -27,15 +29,18 @@ export function webglAvailable(): boolean {
   }
 }
 
-const JA_NAME: ExpressionSpecification = ["coalesce", ["get", "name:ja"], ["get", "name"]];
+const NAMES: Record<Lang, ExpressionSpecification> = {
+  ja: ["coalesce", ["get", "name:ja"], ["get", "name"]],
+  en: ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "name"]],
+};
 
-/** 地名を日本語にする。name を使っているラベルだけ置き換える（道路番号などはそのまま） */
-function japaneseLabels(map: MlMap) {
+/** 地名を画面の言語にする。name を使っているラベルだけ置き換える（道路番号などはそのまま） */
+function localLabels(map: MlMap) {
   for (const layer of map.getStyle().layers) {
     if (layer.type !== "symbol") continue;
     const field = (layer.layout as Record<string, unknown> | undefined)?.["text-field"];
     if (field !== undefined && JSON.stringify(field).includes("name")) {
-      map.setLayoutProperty(layer.id, "text-field", JA_NAME);
+      map.setLayoutProperty(layer.id, "text-field", NAMES[currentLang()]);
     }
   }
 }
@@ -50,6 +55,6 @@ export async function createMap(options: Omit<MapOptions, "style" | "attribution
     fadeDuration: 150,
     localIdeographFontFamily: "'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif",
   });
-  map.once("style.load", () => japaneseLabels(map));
+  map.once("style.load", () => localLabels(map));
   return map;
 }

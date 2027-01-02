@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import type { FriendLink } from "../../shared/types";
+import { t } from "../i18n";
 import { IconChevron } from "../ui/icons";
 import { LinkBox } from "../ui/parts";
 import { Sheet, useSheetClose } from "../ui/Sheet";
@@ -28,7 +29,7 @@ function Body({ title, query, count, children, friends, onGoFriends }: BodyProps
       </div>
       {count === 0 ? null : active.length === 0 ? (
         <div className="empty-inline">
-          <p>まだ友達リンクがありません。先に作ってください。</p>
+          <p>{t.send.noFriends}</p>
           <button
             type="button"
             className="btn btn-primary"
@@ -37,15 +38,15 @@ function Body({ title, query, count, children, friends, onGoFriends }: BodyProps
               onGoFriends();
             }}
           >
-            友達リンクを作る
+            {t.send.makeLink}
           </button>
         </div>
       ) : picked ? (
         <>
-          <p className="field-label">{picked.name}さんに送るリンク</p>
-          <LinkBox url={`${location.origin}/b/${picked.token}${query}`} shareTitle="おすすめ帳" />
+          <p className="field-label">{t.send.linkFor(picked.name)}</p>
+          <LinkBox url={`${location.origin}/b/${picked.token}${query}`} shareTitle={t.appName} />
           <button type="button" className="link-btn link-block" onClick={() => setPicked(null)}>
-            ほかの友達にする
+            {t.send.another}
           </button>
         </>
       ) : (

@@ -1,5 +1,6 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ApiFailure } from "../lib/api";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { t } from "../i18n";
+import { ApiFailure, messageOf } from "../lib/api";
 import { canShare, copyText, originKind, shareLink } from "../lib/device";
 import { IconCopy, IconShare } from "./icons";
 import { toast } from "./feedback";
@@ -28,6 +29,9 @@ export function Segmented<T extends string>({
   );
 }
 
+/** 友達の色（styles.css の data-tone）。名前で決めるので、「友達」の一覧と帳面で同じ色になる */
+export const toneOf = (name: string) => [...name].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 4;
+
 /** 表示だけの小さなタグ */
 export function Tag({ name }: { name: string }) {
   return <span className="tag">{name}</span>;
@@ -43,21 +47,6 @@ export function TagChip({ name, selected, count, onClick }: { name: string; sele
       </span>
     </button>
   );
-}
-
-/** 要素の高さを追いかける（固定の見出しの下に、中身を始めるため） */
-export function useHeight(initial: number): [React.RefObject<HTMLElement | null>, number] {
-  const ref = useRef<HTMLElement>(null);
-  const [height, setHeight] = useState(initial);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setHeight(el.offsetHeight));
-    ro.observe(el);
-    setHeight(el.offsetHeight);
-    return () => ro.disconnect();
-  }, []);
-  return [ref, height];
 }
 
 export function Skeleton({ className = "" }: { className?: string }) {
@@ -81,18 +70,18 @@ export function EmptyState({ emoji, title, children }: { emoji: string; title: s
 }
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const message = error instanceof ApiFailure ? error.message : "うまくいきませんでした";
+  const message = error instanceof ApiFailure ? messageOf(error) : t.errors.unknown;
   const network = error instanceof ApiFailure && error.kind === "network";
   return (
     <div className="empty" role="alert">
       <div className="empty-emoji" aria-hidden="true">
         {network ? "📡" : "🙇"}
       </div>
-      <h2 className="empty-title">{network ? "つながりませんでした" : "読み込めませんでした"}</h2>
-      <p className="empty-body">{network ? "電波のよいところで、もう一度試してください。" : message}</p>
+      <h2 className="empty-title">{network ? t.errors.offlineTitle : t.errors.loadTitle}</h2>
+      <p className="empty-body">{network ? t.errors.offlineBody : message}</p>
       {onRetry && (
         <button type="button" className="btn btn-primary" onClick={onRetry}>
-          もう一度試す
+          {t.tryAgain}
         </button>
       )}
     </div>
@@ -100,7 +89,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
 }
 
 /** リンクを見せる欄。選択できる入力欄と、コピー・共有を必ず置く（clipboard / share が使えない環境の代わり） */
-export function LinkBox({ url, shareTitle }: { url: string; shareTitle: string }) {
+export function LinkBox({ url, shareTitle, shareText, shownOnce = false }: { url: string; shareTitle: string; /** 共有先の本文に添える文 */ shareText?: string; /** あとからは見られないリンク */ shownOnce?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
@@ -113,12 +102,12 @@ export function LinkBox({ url, shareTitle }: { url: string; shareTitle: string }
       setCopied(true);
       clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setCopied(false), 1800);
-      toast("リンクをコピーしました");
+      toast(t.link.copiedToast);
     } else {
       // コピーできない環境では、欄を選択して長押しのコピーを案内する
       input.current?.focus();
       input.current?.select();
-      toast("欄を長押しして「コピー」を選んでください", "error");
+      toast(t.link.copyByHand, "error");
     }
   };
 
@@ -129,7 +118,7 @@ export function LinkBox({ url, shareTitle }: { url: string; shareTitle: string }
         className="linkbox-field"
         readOnly
         value={url}
-        aria-label="リンク"
+        aria-label={t.link.label}
         onFocus={(e) => e.currentTarget.select()}
         inputMode="none"
         spellCheck={false}
@@ -138,17 +127,17 @@ export function LinkBox({ url, shareTitle }: { url: string; shareTitle: string }
       <div className="linkbox-actions">
         <button type="button" className="btn btn-soft" onClick={copy}>
           <IconCopy size={18} />
-          {copied ? "コピーしました" : "コピー"}
+          {copied ? t.link.copied : t.link.copy}
         </button>
         {canShare() && (
-          <button type="button" className="btn btn-soft" onClick={() => void shareLink(url, shareTitle)}>
+          <button type="button" className="btn btn-soft" onClick={() => void shareLink(url, shareTitle, shareText)}>
             <IconShare size={18} />
-            共有
+            {t.link.share}
           </button>
         )}
       </div>
-      {kind === "local" && <p className="note-warn">いまのアドレスは localhost なので、このリンクは友達には開けません。公開したあとのアドレスで開き直すと、そのまま送れます。</p>}
-      {kind === "lan" && <p className="note-warn">いまのアドレスは同じ Wi-Fi の中だけで使えます。外にいる友達には開けません。</p>}
+      {kind === "local" && <p className="note-warn">{shownOnce ? t.link.localWarningOnce : t.link.localWarning}</p>}
+      {kind === "lan" && <p className="note-warn">{t.link.lanWarning}</p>}
     </div>
   );
 }

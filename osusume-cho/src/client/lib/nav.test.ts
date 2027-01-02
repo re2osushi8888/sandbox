@@ -47,7 +47,7 @@ describe("リロードで残った見張り", () => {
     nav.armLeaveGuard(() => asked++);
     browser.deliver();
     expect(asked).toBe(0);
-    expect(browser.state()).toEqual({ pushed: true, guard: true });
+    expect(browser.state()).toEqual({ pushed: true, guard: 1 });
 
     history.back();
     browser.deliver();
@@ -62,5 +62,50 @@ describe("リロードで残った見張り", () => {
     nav.releaseLeaveGuard();
     browser.deliver();
     expect(browser.state()).toEqual({ pushed: true });
+  });
+});
+
+// リストの編集の上に「場所を追加」を重ねるように、入力中の画面が2枚になる
+describe("見張りのある画面の上に、画面を重ねる", () => {
+  /** 下の画面に見張りを立て、その上に画面を1枚開く */
+  async function stacked() {
+    const browser = fakeBrowser();
+    const nav = await import("./nav");
+    browser.deliver();
+    const asked = { below: 0, above: 0 };
+    nav.armLeaveGuard(() => asked.below++);
+    history.pushState({ pushed: true }, "");
+    const press = () => {
+      history.back();
+      browser.deliver();
+    };
+    return { browser, nav, asked, press };
+  }
+
+  it("上の画面を戻るで閉じても、下の画面は聞かない。そのあとの戻るは、下の画面が聞く", async () => {
+    const { asked, press } = await stacked();
+    press();
+    expect(asked).toEqual({ below: 0, above: 0 });
+    press();
+    expect(asked).toEqual({ below: 1, above: 0 });
+  });
+
+  it("上の画面に入力があれば、戻るは上の画面だけが聞く", async () => {
+    const { nav, asked, press } = await stacked();
+    nav.armLeaveGuard(() => asked.above++);
+    press();
+    press();
+    expect(asked).toEqual({ below: 0, above: 2 });
+  });
+
+  it("上の画面を閉じるときに外すのは、自分の見張りだけ", async () => {
+    const { browser, nav, asked, press } = await stacked();
+    // 上の画面に入力が無ければ、外すものは無い（下の画面の見張りを外さない）
+    nav.releaseLeaveGuard();
+    browser.deliver();
+    expect(browser.state()).toEqual({ pushed: true });
+    press();
+    press();
+    expect(asked.below).toBe(1);
   });
 });

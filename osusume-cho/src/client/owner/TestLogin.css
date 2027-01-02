@@ -1,0 +1,21 @@
+/* 開発サーバーのテスト用ログイン（TestLogin.tsx）。ビルドには入らない。3つを1段に並べ、スクロールせずに押せるようにする */
+.testlogin {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.testlogin-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.testlogin-row .btn {
+  min-height: 52px;
+  padding: 6px 4px;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: normal;
+  word-break: keep-all;
+}

@@ -20,8 +20,6 @@ export interface Draft {
   loaded: FormState | null;
   /** 開いたときのフォームの値（入力したかどうかの基準） */
   started: FormState;
-  /** 入れる（true）・外す（false）を選んだリスト。触っていないリストは入れない（ほかで変えた分を戻さない） */
-  lists: Record<string, boolean>;
 }
 
 export const NO_SPOT: Spot = { lat: null, lon: null, address: null, googleUrl: null };
@@ -29,17 +27,14 @@ export const NO_SPOT: Spot = { lat: null, lon: null, address: null, googleUrl: n
 export const draftKey = (mode: FlowMode, createdId: string | null = null): string =>
   mode.kind === "new" ? (createdId ? `osusume:draft:edit:${createdId}` : "osusume:draft:new") : `osusume:draft:${mode.kind}:${mode.place.id}`;
 
-/** 開いたときのリストの選択 */
-export const startLists = (mode: FlowMode): Record<string, boolean> => (mode.kind === "new" && mode.listId ? { [mode.listId]: true } : {});
-
 export function initialDraft(mode: FlowMode): Draft {
   if (mode.kind === "new") {
     const form = blankForm();
-    return { step: "find", query: "", form, spot: NO_SPOT, placeId: null, loaded: null, started: form, lists: startLists(mode) };
+    return { step: "find", query: "", form, spot: NO_SPOT, placeId: null, loaded: null, started: form };
   }
   const p = mode.place;
   const form = startForm(mode);
-  return { step: "form", query: "", placeId: p.id, loaded: loadedForm(p), started: form, form, lists: {}, spot: { lat: p.lat, lon: p.lon, address: p.address, googleUrl: null } };
+  return { step: "form", query: "", placeId: p.id, loaded: loadedForm(p), started: form, form, spot: { lat: p.lat, lon: p.lon, address: p.address, googleUrl: null } };
 }
 
 export interface Loaded {
@@ -50,8 +45,6 @@ export interface Loaded {
 }
 
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
-
-const isChoice = (v: unknown): v is Record<string, boolean> => typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x === "boolean");
 
 /** 壊れた下書きで画面が開けなくならないよう、形を確かめる（localStorage は誰でも書き換えられる） */
 function isForm(v: unknown): v is FormState {
@@ -80,7 +73,6 @@ export function loadDraft(mode: FlowMode): Loaded {
     return { draft: fresh, restored: false, conflicts: [] };
   }
 
-  const lists = isChoice(saved.lists) ? saved.lists : fresh.lists;
   if (mode.kind === "new") {
     // 古い版は、作成済みの場所を新しい場所の下書きに入れていた。取り違えないよう、その場所の続きとして分ける
     if (saved.placeId) {
@@ -89,8 +81,8 @@ export function loadDraft(mode: FlowMode): Loaded {
       store.remove(key);
       return { draft: fresh, restored: false, conflicts: [] };
     }
-    const draft: Draft = { ...fresh, ...saved, lists, placeId: null, loaded: null, started: isForm(saved.started) ? saved.started : fresh.started };
-    const changed = !sameValue(draft.form, draft.started) || draft.query.trim() !== "" || !sameValue(draft.spot, NO_SPOT) || !sameValue(draft.lists, fresh.lists);
+    const draft: Draft = { ...fresh, ...saved, placeId: null, loaded: null, started: isForm(saved.started) ? saved.started : fresh.started };
+    const changed = !sameValue(draft.form, draft.started) || draft.query.trim() !== "" || !sameValue(draft.spot, NO_SPOT);
     if (!changed) store.remove(key);
     return { draft: changed ? draft : fresh, restored: changed, conflicts: [] };
   }
@@ -101,11 +93,11 @@ export function loadDraft(mode: FlowMode): Loaded {
     return { draft: fresh, restored: false, conflicts: [] };
   }
   const { form, conflicts } = mergeForm(saved.started, saved.form, fresh.form);
-  if (sameValue(form, fresh.form) && sameValue(lists, {})) {
+  if (sameValue(form, fresh.form)) {
     store.remove(key);
     return { draft: fresh, restored: false, conflicts: [] };
   }
-  return { draft: { ...fresh, form, lists }, restored: true, conflicts };
+  return { draft: { ...fresh, form }, restored: true, conflicts };
 }
 
 /** この端末の下書きを全部消す（別の人がログインしたとき） */

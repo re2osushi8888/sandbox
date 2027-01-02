@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t } from "../i18n";
 
 // ログインと設定で使う、ID とパスワードの欄
 
@@ -9,7 +10,7 @@ export function IdField({ id, value, onChange, hint = false }: { id: string; val
         ID
       </label>
       <input id={id} name="username" className="input" value={value} onChange={(e) => onChange(e.target.value)} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={30} enterKeyHint="next" />
-      {hint && <p className="hint">半角の英数字で3文字以上</p>}
+      {hint && <p className="hint">{t.login.idHint}</p>}
     </div>
   );
 }
@@ -23,11 +24,11 @@ export function PasswordField({ id, label, value, onChange, kind }: { id: string
       </label>
       <div className="pw">
         <input id={id} className="input" type={shown ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} autoComplete={`${kind}-password`} autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={200} enterKeyHint="go" />
-        <button type="button" className="pw-show" onClick={() => setShown((s) => !s)} aria-label={shown ? "パスワードを隠す" : "パスワードを見る"}>
-          {shown ? "隠す" : "見る"}
+        <button type="button" className="pw-show" onClick={() => setShown((s) => !s)} aria-label={shown ? t.login.hidePassword : t.login.showPassword}>
+          {shown ? t.login.hide : t.login.show}
         </button>
       </div>
-      {kind === "new" && <p className="hint">8文字以上</p>}
+      {kind === "new" && <p className="hint">{t.login.passwordHint}</p>}
     </div>
   );
 }

@@ -1,13 +1,15 @@
+import { t } from "../i18n";
 import type { PhotoUrl } from "../lib/api";
 import { useState } from "react";
 import type { OwnerPlace } from "../../shared/types";
 import { useBackToClose } from "../lib/nav";
-import { type AnyPlace, isOwnerPlace, placeEmoji } from "../lib/filter";
+import { type AnyPlace, isOwnerPlace, isWant, placeEmoji } from "../lib/filter";
 import { formatMonth } from "../lib/format";
-import { IconClose, IconExternal, IconLock } from "../ui/icons";
+import { IconBookmark, IconClose, IconExternal, IconLock, IconPlus } from "../ui/icons";
 import { Sheet, useSheetClose } from "../ui/Sheet";
 import { Tag } from "../ui/parts";
 import { CopyToWant } from "./CopyToWant";
+import { PlaceMemoEditor } from "./Memos";
 import { MiniMap } from "./MiniMap";
 import { Viewer } from "./Viewer";
 
@@ -17,21 +19,24 @@ interface Props {
   onClose: () => void;
   onEdit?: (p: OwnerPlace) => void;
   onMarkWent?: (p: OwnerPlace) => void;
+  onAddToList?: (p: OwnerPlace) => void;
+  onConfirmAi?: (p: OwnerPlace) => void;
 }
 
-function Content({ place, photoUrl, onEdit, onMarkWent }: Omit<Props, "onClose">) {
+function Content({ place, photoUrl, onEdit, onMarkWent, onAddToList, onConfirmAi }: Omit<Props, "onClose">) {
   const close = useSheetClose();
   const [index, setIndex] = useState(0);
   const [viewer, setViewer] = useState<number | null>(null);
   useBackToClose(viewer !== null, () => setViewer(null));
   const owner = isOwnerPlace(place) ? place : null;
+  const want = isWant(place);
   const month = formatMonth(place.visitedMonth);
-  const meta = [place.area, month && `${month}に行った`].filter(Boolean).join(" ・ ");
+  const meta = [place.area, month && t.detail.wentIn(month)].filter(Boolean).join(t.separator);
   const located = place.lat !== null && place.lon !== null ? (place as AnyPlace & { lat: number; lon: number }) : null;
 
   return (
     <div className="detail">
-      <button type="button" className="icon-btn icon-btn-float" onClick={close} aria-label="閉じる">
+      <button type="button" className="icon-btn icon-btn-float" onClick={close} aria-label={t.close}>
         <IconClose />
       </button>
       <div className="sheet-body">
@@ -42,7 +47,7 @@ function Content({ place, photoUrl, onEdit, onMarkWent }: Omit<Props, "onClose">
               onScroll={(e) => setIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
               // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 横にスクロールする領域。キーボードの人が矢印で写真をめくれるよう、フォーカスできるようにする（WCAG 2.1.1）
               tabIndex={0}
-              aria-label={`${place.name}の写真`}
+              aria-label={t.detail.photosOf(place.name)}
             >
               {place.photoIds.map((id, i) => (
                 <button
@@ -50,7 +55,7 @@ function Content({ place, photoUrl, onEdit, onMarkWent }: Omit<Props, "onClose">
                   type="button"
                   className="dphoto"
                   onClick={() => setViewer(i)}
-                  aria-label={`写真 ${i + 1} を大きく見る`}
+                  aria-label={t.detail.openPhoto(i + 1)}
                   // 1枚目は、一覧で読み込み済みの小さな版を下に敷く。大きな版が届くまでの間も、枠は同じ大きさのまま絵が見える
                   style={i === 0 ? { backgroundImage: `url(${photoUrl(id, "small")})` } : undefined}
                 >
@@ -80,16 +85,29 @@ function Content({ place, photoUrl, onEdit, onMarkWent }: Omit<Props, "onClose">
         <div className="detail-main">
           <h2 className="detail-name">{place.name}</h2>
           {meta && <p className="detail-meta">{meta}</p>}
-          {owner && (
+          {(owner || want) && (
             <div className="detail-badges">
-              {owner.status === "want" ? <span className="badge-want">行きたい</span> : owner.visibility === "private" ? (
+              {want ? (
+                <span className="badge-want">
+                  <IconBookmark size={13} />
+                  {t.want}
+                </span>
+              ) : owner?.visibility === "private" ? (
                 <span className="badge-priv">
                   <IconLock size={13} />
-                  自分だけ
+                  {t.onlyMe}
                 </span>
               ) : (
-                <span className="badge-pub">友達みんなに公開中</span>
+                <span className="badge-pub">{t.detail.shared}</span>
               )}
+            </div>
+          )}
+          {owner?.ai && onConfirmAi && (
+            <div className="ai-mark">
+              <span className="ai-badge">{t.ai.addedBy(owner.ai.name)}</span>
+              <button type="button" className="text-btn" onClick={() => onConfirmAi(owner)}>
+                {t.ai.confirm}
+              </button>
             </div>
           )}
           {(place.tags.genre.length > 0 || place.tags.scene.length > 0) && (
@@ -103,16 +121,17 @@ function Content({ place, photoUrl, onEdit, onMarkWent }: Omit<Props, "onClose">
             </div>
           )}
           {place.note && <p className="detail-note">{place.note}</p>}
+          <PlaceMemoEditor placeId={place.id} />
           <CopyToWant placeId={place.id} />
           {owner?.status === "want" && (owner.reason || owner.sourceName) && (
             <div className="reason">
-              <p className="reason-by">{owner.sourceName ? `${owner.sourceName}さんのおすすめ` : "気になった理由"}</p>
+              <p className="reason-by">{owner.sourceName ? t.detail.from(owner.sourceName) : t.detail.reason}</p>
               {owner.reason && <p className="reason-text">{owner.reason}</p>}
             </div>
           )}
           {owner && owner.status === "went" && owner.reason && (
             <div className="reason">
-              <p className="reason-by">{owner.sourceName ? `${owner.sourceName}さんのおすすめ` : "もともとの理由"}</p>
+              <p className="reason-by">{owner.sourceName ? t.detail.from(owner.sourceName) : t.detail.oldReason}</p>
               <p className="reason-text">{owner.reason}</p>
             </div>
           )}
@@ -120,18 +139,24 @@ function Content({ place, photoUrl, onEdit, onMarkWent }: Omit<Props, "onClose">
           {owner?.address && <p className="detail-address">{owner.address}</p>}
           <a className="btn btn-soft btn-block" href={place.mapsUrl} target="_blank" rel="noopener noreferrer">
             <IconExternal size={18} />
-            Google マップで開く
+            {t.detail.openMaps}
           </a>
           {owner && (
             <div className="detail-actions">
               {owner.status === "want" && onMarkWent && (
                 <button type="button" className="btn btn-primary btn-block" onClick={() => onMarkWent(owner)}>
-                  行った！
+                  {t.wentNow}
+                </button>
+              )}
+              {onAddToList && (
+                <button type="button" className="btn btn-soft btn-block" onClick={() => onAddToList(owner)}>
+                  <IconPlus size={18} />
+                  {t.addToList}
                 </button>
               )}
               {onEdit && (
                 <button type="button" className="btn btn-plain btn-block" onClick={() => onEdit(owner)}>
-                  編集する
+                  {t.detail.edit}
                 </button>
               )}
             </div>
@@ -145,7 +170,7 @@ function Content({ place, photoUrl, onEdit, onMarkWent }: Omit<Props, "onClose">
 
 export function Detail({ onClose, ...rest }: Props) {
   return (
-    <Sheet label={`${rest.place.name}の詳細`} onClose={onClose} className="detail-sheet">
+    <Sheet label={t.detail.label(rest.place.name)} onClose={onClose} className="detail-sheet">
       <Content {...rest} />
     </Sheet>
   );

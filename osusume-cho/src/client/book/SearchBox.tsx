@@ -1,8 +1,17 @@
 import { useEffect, useEffectEvent, useState } from "react";
+import { t } from "../i18n";
 import { IconSearch } from "../ui/icons";
 
 /** 店名・タグで絞る欄。打っている最中は伝えず、少し待ってから反映する */
-export function SearchBox({ value, onChange }: { value: string; onChange: (q: string | null) => void }) {
+interface Props {
+  value: string;
+  onChange: (q: string | null) => void;
+  onFocus?: () => void;
+  /** 欄を離れた。空のままかを知らせる */
+  onLeave?: (empty: boolean) => void;
+}
+
+export function SearchBox({ value, onChange, onFocus, onLeave }: Props) {
   const [text, setText] = useState(value);
   // 外から value が変わったら、打っている文字もそれに合わせる（effect ではなく描画の中で直す）
   const [seen, setSeen] = useState(value);
@@ -24,10 +33,12 @@ export function SearchBox({ value, onChange }: { value: string; onChange: (q: st
         type="search"
         value={text}
         onChange={(e) => setText(e.target.value)}
+        onFocus={onFocus}
+        onBlur={(e) => onLeave?.(!e.currentTarget.value.trim())}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-        placeholder="店名・タグ"
+        placeholder={t.home.searchPlaceholder}
         enterKeyHint="search"
-        aria-label="場所を探す"
+        aria-label={t.home.searchLabel}
         autoComplete="off"
         autoCapitalize="off"
         spellCheck={false}

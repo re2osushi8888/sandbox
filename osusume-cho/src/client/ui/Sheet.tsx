@@ -20,18 +20,19 @@ function syncInert() {
 }
 
 /** 全面の入力画面で、Esc を「閉じる前に聞く」に変える。確認のシートなどが重なっているときは、そちらに任せる */
-export function useEscape(onEscape: () => void) {
+export function useEscape(onEscape: () => void, enabled = true) {
   const latest = useLatest(onEscape);
   useEffect(() => {
+    if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || stack.length !== 1) return;
+      if (e.key !== "Escape" || !stack.at(-1)?.classList.contains("sheet-full")) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       latest.current();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [latest]);
+  }, [latest, enabled]);
 }
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';

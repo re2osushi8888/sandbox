@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import type { PlaceCandidate } from "../../shared/types";
+import { t, useErrorText } from "../i18n";
 import { ApiFailure, messageOf, questionApi } from "../lib/api";
 import { store } from "../lib/device";
 import { publicQuestionOptions } from "../lib/queries";
+import { LangButton } from "../ui/LangButton";
 import { PlaceSearch } from "../ui/PlaceSearch";
 import { Skeleton, Spinner } from "../ui/parts";
 import { NotFound } from "./NotFound";
@@ -38,13 +40,14 @@ export function QuestionPage({ token }: { token: string }) {
   return (
     <div className="qpage">
       <main className="qmain">
+        <LangButton className="lang-btn-corner" />
         {question === null ? (
           loadError ? (
             <div className="empty" role="alert">
-              <h1 className="empty-title">読み込めませんでした</h1>
+              <h1 className="empty-title">{t.errors.loadTitle}</h1>
               <p className="empty-body">{messageOf(loadError)}</p>
               <button type="button" className="btn btn-primary" onClick={() => void loaded.refetch()}>
-                もう一度試す
+                {t.tryAgain}
               </button>
             </div>
           ) : (
@@ -58,19 +61,19 @@ export function QuestionPage({ token }: { token: string }) {
             <div className="gate-emoji" aria-hidden="true">
               🙌
             </div>
-            <h1>ありがとう！</h1>
-            <p>教えてくれたお店は、質問した人に届きました。{sentCount > 1 && `（${sentCount}件目）`}</p>
+            <h1>{t.question.thanks}</h1>
+            <p>{t.question.sent(sentCount)}</p>
             <button type="button" className="btn btn-primary btn-lg" onClick={again}>
-              もう1つ教える
+              {t.question.another}
             </button>
           </div>
         ) : (
           <>
-            {question.ownerName && <p className="qfrom">{question.ownerName}さんからの質問</p>}
+            {question.ownerName && <p className="qfrom">{t.question.from(question.ownerName)}</p>}
             <h1 className="qtext">{question.body}</h1>
             {step === "find" && (
               <>
-                <p className="qlead">お店の名前か、Google マップのリンクを入れてください。</p>
+                <p className="qlead">{t.question.lead}</p>
                 <PlaceSearch
                   search={api.search}
                   onPick={(candidate) => {
@@ -92,17 +95,17 @@ export function QuestionPage({ token }: { token: string }) {
             )}
             {step === "confirm" && pick?.kind === "place" && (
               <div className="confirm">
-                <h2 className="confirm-title">この店ですか？</h2>
+                <h2 className="confirm-title">{t.question.confirm}</h2>
                 <div className="confirm-card">
                   <b>{pick.candidate.name}</b>
-                  <span>{[pick.candidate.area, pick.candidate.address].filter(Boolean).join(" ・ ")}</span>
+                  <span>{[pick.candidate.area, pick.candidate.address].filter(Boolean).join(t.separator)}</span>
                 </div>
                 <div className="btn-col">
                   <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => setStep("write")}>
-                    はい、この店です
+                    {t.question.yes}
                   </button>
                   <button type="button" className="btn btn-plain btn-block" onClick={() => setStep("find")}>
-                    ちがう店を探す
+                    {t.question.no}
                   </button>
                 </div>
               </div>
@@ -136,7 +139,7 @@ function NameOnly({ onUse }: { onUse: (name: string) => void }) {
   if (!open)
     return (
       <button type="button" className="link-btn link-block" onClick={() => setOpen(true)}>
-        見つからないので、店名だけで送る
+        {t.question.nameOnly}
       </button>
     );
   return (
@@ -147,9 +150,9 @@ function NameOnly({ onUse }: { onUse: (name: string) => void }) {
         if (name.trim()) onUse(name.trim());
       }}
     >
-      <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="店名" aria-label="店名" autoComplete="off" />
+      <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder={t.question.name} aria-label={t.question.name} autoComplete="off" />
       <button type="submit" className="btn btn-soft" disabled={!name.trim()}>
-        次へ
+        {t.question.next}
       </button>
     </form>
   );
@@ -173,14 +176,14 @@ function Write({
   const [friendName, setFriendName] = useState(() => store.get<string>(NAME_KEY) ?? "");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorText();
   const label = pick.kind === "place" ? pick.candidate.name : typedName;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || !friendName.trim() || !label.trim()) return;
     setBusy(true);
-    setError(null);
+    setError("");
     try {
       await onSend(friendName.trim(), comment.trim());
     } catch (err) {
@@ -196,28 +199,28 @@ function Write({
         {pick.kind === "place" ? (
           <>
             <b>{pick.candidate.name}</b>
-            <span>{[pick.candidate.area, pick.candidate.address].filter(Boolean).join(" ・ ")}</span>
+            <span>{[pick.candidate.area, pick.candidate.address].filter(Boolean).join(t.separator)}</span>
           </>
         ) : (
           <>
             <label className="field-label" htmlFor="q-shop">
-              店名
+              {t.question.name}
             </label>
             <input id="q-shop" className="input" value={typedName} onChange={(e) => onTypedName(e.target.value)} maxLength={100} />
           </>
         )}
         <button type="button" className="link-btn" onClick={onBack}>
-          店を選び直す
+          {t.question.change}
         </button>
       </div>
       <label className="field-label" htmlFor="q-comment">
-        おすすめの一言
+        {t.question.comment}
       </label>
-      <textarea id="q-comment" className="input textarea" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={2000} placeholder="どこがよかった？（なくても送れます）" />
+      <textarea id="q-comment" className="input textarea" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={2000} placeholder={t.question.commentPlaceholder} />
       <label className="field-label" htmlFor="q-name">
-        お名前
+        {t.question.yourName}
       </label>
-      <input id="q-name" className="input" value={friendName} onChange={(e) => setFriendName(e.target.value)} maxLength={40} placeholder="ニックネームでもOK" autoComplete="nickname" />
+      <input id="q-name" className="input" value={friendName} onChange={(e) => setFriendName(e.target.value)} maxLength={40} placeholder={t.question.yourNamePlaceholder} autoComplete="nickname" />
       {error && (
         <p className="inline-error" role="alert">
           {error}
@@ -225,9 +228,9 @@ function Write({
       )}
       <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={busy || !friendName.trim() || !label.trim()}>
         {busy && <Spinner />}
-        送る
+        {t.question.send}
       </button>
-      <p className="quiet">質問した人だけに見えます</p>
+      <p className="quiet">{t.question.privacy}</p>
     </form>
   );
 }

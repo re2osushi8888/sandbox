@@ -6,7 +6,7 @@ import type { StorageLike } from "./device";
 
 // 端末に残すもの（localStorage）の決まり。ここが唯一の入口。
 //
-// 【守ること】端末に残してよいのは、持ち主の me・場所・リストと、開いた友達の帳面だけ。許可を列挙する方式で、書いていないものは残らない。
+// 【守ること】端末に残してよいのは、持ち主の me・場所・リスト・受け取った帳面の一覧（トークンは入っていない）と、開いた友達の帳面だけ。許可を列挙する方式で、書いていないものは残らない。
 //   友達リンクと質問の一覧はトークンを含むので残さない。質問の画面と「友達からの見え方」もメモリだけに置く。
 //   友達の帳面の鍵は、トークンそのものではなくハッシュ（linkId）。サーバーが断った内容（404 など）は、端末から消える。
 
@@ -25,7 +25,7 @@ export const isUserSwitch = (e: { key: string | null; oldValue: string | null; n
   e.key === USER_KEY && e.oldValue !== null && e.newValue !== null && e.oldValue !== e.newValue;
 
 /** 持ち主の query の種類。鍵は ["owner", "me"] と ["owner", userId, 種類] の2つの形だけ */
-const OWNER_KINDS: ReadonlySet<unknown> = new Set(["places", "lists"]);
+const OWNER_KINDS: ReadonlySet<unknown> = new Set(["places", "lists", "received"]);
 
 export function isPersistableKey(key: readonly unknown[]): boolean {
   if (key[0] === "friend") return key.length === 2 && typeof key[1] === "string";

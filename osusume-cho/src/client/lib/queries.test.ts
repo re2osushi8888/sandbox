@@ -111,3 +111,18 @@ describe("自分の情報の書き換え", () => {
     expect(c.getQueryData(ownerKeys.me)).toEqual({ id: "B", name: "b2" });
   });
 });
+
+describe("HTML に入ってきた内容の鮮度", () => {
+  const staleAt = (dataUpdatedAt: number) => {
+    const { staleTime } = friendBookOptions("t".repeat(22));
+    return typeof staleTime === "function" ? staleTime({ state: { dataUpdatedAt } } as never) : staleTime;
+  };
+
+  it("開いたばかりの HTML の内容は、すぐには取り直さない", () => {
+    expect(staleAt(performance.timeOrigin)).toBeGreaterThan(0);
+  });
+
+  it("端末から戻した内容は、新しくても必ず取り直す（止めたリンクを見せ続けない）", () => {
+    expect(staleAt(Date.now() - 1000)).toBe(0);
+  });
+});

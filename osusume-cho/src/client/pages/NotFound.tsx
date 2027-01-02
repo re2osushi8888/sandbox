@@ -1,4 +1,6 @@
-export function NotFound({ title = "このページは開けませんでした" }: { title?: string }) {
+import { t } from "../i18n";
+
+export function NotFound({ title = t.errors.pageTitle }: { title?: string }) {
   return (
     <div className="gate">
       <div className="gate-card">
@@ -6,7 +8,7 @@ export function NotFound({ title = "このページは開けませんでした" 
           🍃
         </div>
         <h1>{title}</h1>
-        <p>リンクをもう一度確かめるか、送ってくれた人に聞いてみてください。</p>
+        <p>{t.errors.pageBody}</p>
       </div>
     </div>
   );

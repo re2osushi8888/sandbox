@@ -2,6 +2,7 @@ import type { Map as MlMap } from "maplibre-gl";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { PlaceCandidate } from "../../shared/types";
 import { metersBetween } from "../../shared/region";
+import { t } from "../i18n";
 import { ownerApi } from "../lib/api";
 import { createMap, TOKYO, webglAvailable } from "../lib/maplibre";
 import { Spinner } from "../ui/parts";
@@ -49,10 +50,10 @@ export function PinStep({ initial, center, zoom, onDone, onSkip }: { initial: Pl
         <div className="empty-emoji" aria-hidden="true">
           🗺️
         </div>
-        <h2 className="empty-title">地図を表示できませんでした</h2>
-        <p className="empty-body">場所なしで進めて、あとから編集で整えられます。</p>
+        <h2 className="empty-title">{t.mapView.failedTitle}</h2>
+        <p className="empty-body">{t.pin.skipBody}</p>
         <button type="button" className="btn btn-primary" onClick={onSkip}>
-          場所なしで進む
+          {t.pin.skip}
         </button>
       </div>
     );
@@ -65,13 +66,13 @@ export function PinStep({ initial, center, zoom, onDone, onSkip }: { initial: Pl
         <span className="centerpin-head">📍</span>
         <span className="centerpin-dot" />
       </div>
-      <p className="pinstep-hint">{picked.place?.approximate ? "だいたいの位置です。お店に合わせてください" : "地図を動かして、ピンを場所に合わせます"}</p>
+      <p className="pinstep-hint">{picked.place?.approximate ? t.pin.approximate : t.pin.hint}</p>
       <div className="pinstep-search">
         <PlaceSearch
           key={picked.count}
           search={ownerApi.search}
           initialQuery={picked.place?.name}
-          placeholder="駅・住所・店名・リンク"
+          placeholder={t.pin.placeholder}
           onPick={(c) => {
             mapRef.current?.jumpTo({ center: [c.lon, c.lat], zoom: 16 });
             setPicked((p) => ({ place: c, count: p.count + 1 }));
@@ -97,7 +98,7 @@ export function PinStep({ initial, center, zoom, onDone, onSkip }: { initial: Pl
           }}
         >
           {locating && <Spinner />}
-          {locating ? "住所を調べています…" : "この位置にする"}
+          {locating ? t.pin.locating : t.pin.done}
         </button>
       </div>
     </div>

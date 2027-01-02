@@ -45,8 +45,6 @@ export function useOwnerActions() {
       changeLists: (change: (all: PlaceList[]) => PlaceList[]) => patchData(client, ownerKeys.lists(uid), change),
       changeFriends: (change: (all: FriendLink[]) => FriendLink[]) => patchData(client, ownerKeys.friends(uid), change),
       changeQuestions: (change: (all: Question[]) => Question[]) => patchData(client, ownerKeys.questions(uid), change),
-      /** 「行きたい」に戻すと、サーバーがリストから外す。取り直して合わせる */
-      refetchLists: () => void client.invalidateQueries({ queryKey: ownerKeys.lists(uid), exact: true }),
     }),
     [client, uid],
   );
